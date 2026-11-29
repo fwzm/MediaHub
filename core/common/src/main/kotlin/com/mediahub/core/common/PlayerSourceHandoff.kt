@@ -31,18 +31,26 @@ object PlayerSourceHandoff {
         truncated: Boolean = false,
     ) {
         val limited = if (options.size > MAX_OPTIONS) options.take(MAX_OPTIONS) else options
-        entries[key(serverId, itemId)] = Snapshot(
+        val snapshot = Snapshot(
             serverId = serverId,
             itemId = itemId,
             options = limited,
             truncated = truncated || options.size > MAX_OPTIONS,
         )
+        // The aggregate serves every playable copy: after switching to another server's
+        // line the player must still find the full list (and be able to switch back).
+        // Every alias points at this one Snapshot, so clearing it clears all aliases.
+        entries.filterValues { it.serverId == serverId && it.itemId == itemId }
+            .keys.forEach { entries.remove(it) }
+        entries[key(serverId, itemId)] = snapshot
+        snapshot.options.forEach { entries[key(it.serverId, it.itemId)] = snapshot }
     }
 
     fun snapshotFor(serverId: String, itemId: String): Snapshot? = entries[key(serverId, itemId)]
 
     fun clearFor(serverId: String, itemId: String) {
-        entries.remove(key(serverId, itemId))
+        val removed = entries.remove(key(serverId, itemId)) ?: return
+        entries.filterValues { it === removed }.keys.forEach { entries.remove(it) }
     }
 
     private fun key(serverId: String, itemId: String): String = serverId + "\u0000" + itemId

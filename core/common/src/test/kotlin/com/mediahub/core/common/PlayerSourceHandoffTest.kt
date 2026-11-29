@@ -15,6 +15,7 @@ class PlayerSourceHandoffTest {
         PlayerSourceHandoff.clearFor("server-a", "item-1")
         PlayerSourceHandoff.clearFor("server-a", "item-2")
         PlayerSourceHandoff.clearFor("server-b", "item-2")
+        PlayerSourceHandoff.clearFor("server-b", "item-1")
     }
 
     @Test
@@ -26,6 +27,16 @@ class PlayerSourceHandoffTest {
 
         assertEquals(listOf("线路 A", "线路 B"), snapshot?.options?.map { it.label })
         assertEquals(false, snapshot?.truncated)
+    }
+
+    @Test
+    fun `aggregate is reachable from every playable copy`() {
+        val options = listOf(option("server-a", "item-1", "线路 A"), option("server-b", "item-2", "线路 B"))
+        PlayerSourceHandoff.publish("server-a", "item-1", options)
+
+        val fromOtherCopy = PlayerSourceHandoff.snapshotFor("server-b", "item-2")
+
+        assertEquals(listOf("线路 A", "线路 B"), fromOtherCopy?.options?.map { it.label })
     }
 
     @Test
@@ -66,4 +77,3 @@ class PlayerSourceHandoffTest {
         type = MediaType.MOVIE,
     )
 }
-

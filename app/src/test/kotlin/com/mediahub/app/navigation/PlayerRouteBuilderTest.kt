@@ -28,6 +28,7 @@ class PlayerRouteBuilderTest {
                 runtimeMs = 7_200_000L,
                 posterUrl = "http://poster/1.jpg",
                 container = "mkv",
+                versionId = "ver-7",
             ),
             startPositionMs = 42_000L,
         )
@@ -51,4 +52,3 @@ class PlayerRouteBuilderTest {
         assertFalse(route.contains("start="))
     }
 }
-
