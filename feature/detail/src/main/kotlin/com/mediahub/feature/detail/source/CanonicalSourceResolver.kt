@@ -31,10 +31,10 @@ import kotlinx.coroutines.withTimeout
 data class CanonicalSourceOccurrence(
     val serverId: String,
     val serverName: String,
-    /** 当前生效的 ServerEndpoint.name；用于在来源选择器中区分同服务器的多条线路。 */
-    val endpointName: String? = null,
     val item: MediaItem,
     val isActive: Boolean,
+    /** 生效线路名称（条目 144）：选择器优先展示它，绝不展示地址 / ID。 */
+    val endpointName: String? = null,
 )
 
 /** 解析产出；进行中/空闲的 UI 状态由 DetailViewModel.sourceState 表达。 */
@@ -90,13 +90,12 @@ class CanonicalSourceResolver @Inject constructor(
         }
 
         val targets = lookupTargets()
-        val activeTarget = targets.firstOrNull { it.serverId == activeServerId }
         // seed 占据首位的稳定顺序：active → 服务器配置序内按发现序
         val found = mutableListOf(
             FoundSource(
                 serverId = activeServerId,
-                serverName = activeTarget?.serverName ?: activeServerId,
-                endpointName = activeTarget?.endpointName,
+                serverName = activeOccurrenceName(targets, activeServerId),
+                endpointName = activeEndpointName(targets, activeServerId),
                 item = seed,
             ),
         )
@@ -134,7 +133,12 @@ class CanonicalSourceResolver @Inject constructor(
                         break@outer
                     }
                     occurrenceKeys += key
-                    found += FoundSource(server.serverId, server.serverName, server.endpointName, item)
+                    found += FoundSource(
+                        serverId = server.serverId,
+                        serverName = server.serverName,
+                        endpointName = server.endpointName,
+                        item = item,
+                    )
                     knownKeys.addAll(itemKeys)
                     mutated = true
                 }
@@ -152,9 +156,9 @@ class CanonicalSourceResolver @Inject constructor(
             CanonicalSourceOccurrence(
                 serverId = source.serverId,
                 serverName = source.serverName,
-                endpointName = source.endpointName,
                 item = source.item,
                 isActive = idx == 0,
+                endpointName = source.endpointName,
             )
         }
         return SourceResolution.Completed(
@@ -200,9 +204,19 @@ class CanonicalSourceResolver @Inject constructor(
                 .onFailure { logger.w(LogTag.UI, "创建 ProviderHandle 失败 server=${server.name}", it) }
                 .getOrNull()
             val lookup = handle?.identityLookup ?: return@mapNotNull null
-            val endpointName = server.endpoints.activeEndpoint()?.name?.trim()?.takeIf { it.isNotEmpty() }
-            LookupTarget(server.id, server.name, endpointName, lookup)
+            LookupTarget(
+                serverId = server.id,
+                serverName = server.name,
+                endpointName = server.endpoints.activeEndpoint()?.name,
+                lookup = lookup,
+            )
         }
+
+    private fun activeOccurrenceName(targets: List<LookupTarget>, activeServerId: String): String =
+        targets.firstOrNull { it.serverId == activeServerId }?.serverName ?: activeServerId
+
+    private fun activeEndpointName(targets: List<LookupTarget>, activeServerId: String): String? =
+        targets.firstOrNull { it.serverId == activeServerId }?.endpointName
 
     /** 一轮查询：并发 ≤ 4、per-server timeout 8s；单服务器失败降级为空贡献。 */
     private suspend fun lookupAll(
@@ -220,11 +234,11 @@ class CanonicalSourceResolver @Inject constructor(
                                 PageRequest(offset = 0, limit = LOOKUP_PAGE_LIMIT),
                             )
                             ServerLookup(
-                                target.serverId,
-                                target.serverName,
-                                target.endpointName,
-                                result.items,
-                                result.hasMore,
+                                serverId = target.serverId,
+                                serverName = target.serverName,
+                                endpointName = target.endpointName,
+                                items = result.items,
+                                hasMore = result.hasMore,
                             )
                         }
                     } catch (e: TimeoutCancellationException) {
