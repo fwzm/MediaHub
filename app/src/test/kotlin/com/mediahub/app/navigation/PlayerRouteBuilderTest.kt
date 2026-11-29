@@ -36,6 +36,7 @@ class PlayerRouteBuilderTest {
         assertEquals("视频/第二集", parsed.getQueryParameter("title"))
         assertEquals("MOVIE", parsed.getQueryParameter("type"))
         assertEquals("42000", parsed.getQueryParameter("start"))
+        assertEquals("ver-7", parsed.getQueryParameter("version"))
         assertTrue(route.startsWith("player/server-a/${NavArgCodec.encode("item-1")}?"))
     }
 

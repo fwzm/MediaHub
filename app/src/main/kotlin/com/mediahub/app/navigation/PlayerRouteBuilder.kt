@@ -6,7 +6,7 @@ import com.mediahub.model.PlaybackLaunchSnapshot
 
 /** Builds the player route shared by detail "play" and in-player source switching. */
 object PlayerRouteBuilder {
-    const val PATTERN = "player/{serverId}/{itemId}?title={title}&type={type}&runtime={runtime}&poster={poster}&container={container}&start={start}"
+    const val PATTERN = "player/{serverId}/{itemId}?title={title}&type={type}&runtime={runtime}&poster={poster}&container={container}&start={start}&version={version}"
 
     fun build(
         serverId: String,
@@ -23,6 +23,7 @@ object PlayerRouteBuilder {
             .append("&runtime=").append(snapshot.runtimeMs?.toString().orEmpty())
             .append("&poster=").append(Uri.encode(snapshot.posterUrl.orEmpty()))
             .append("&container=").append(Uri.encode(snapshot.container.orEmpty()))
+            .append("&version=").append(Uri.encode(snapshot.versionId.orEmpty()))
         if (startPositionMs != null) builder.append("&start=").append(startPositionMs)
         return builder.toString()
     }
