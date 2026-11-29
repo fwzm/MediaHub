@@ -3,6 +3,7 @@ package com.mediahub.feature.search
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mediahub.core.database.repository.SearchHistoryStore
 import com.mediahub.core.database.repository.ServerStore
 import com.mediahub.core.logging.LogTag
 import com.mediahub.core.logging.Logger
@@ -16,11 +17,13 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 internal const val SEARCH_QUERY_KEY = "searchQuery"
@@ -43,6 +46,7 @@ class GlobalSearchViewModel @Inject constructor(
     private val registry: MediaProviderRegistry,
     private val engine: GlobalSearchEngine,
     private val logger: Logger,
+    private val historyStore: SearchHistoryStore,
 ) : ViewModel() {
 
     /** 输入框与正式搜索共用一个可恢复的 source of truth，避免进程重建后 UI/VM 分裂。 */
@@ -50,6 +54,14 @@ class GlobalSearchViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(GlobalSearchState.idle())
     val state: StateFlow<GlobalSearchState> = _state.asStateFlow()
+
+    /** 本地搜索历史（最近使用在前，持久化与去重/上限由数据层保证）。 */
+    val history: StateFlow<List<String>> = historyStore.observe()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            initialValue = emptyList(),
+        )
 
     private var activeTargets: List<SearchTarget> = emptyList()
     private var loadMoreJob: Job? = null
@@ -71,6 +83,8 @@ class GlobalSearchViewModel @Inject constructor(
                         query = query,
                         searchingServers = targets.map { it.serverId }.toSet(),
                     )
+                    // 记录实际执行的搜索（去抖后）；历史写入失败不得影响搜索结果。
+                    runCatching { historyStore.record(query) }
                     engine.search(targets, query).collect { _state.value = it }
                 }
         }
@@ -93,6 +107,11 @@ class GlobalSearchViewModel @Inject constructor(
         }
     }
 
+    /** 长按删除单条搜索历史。 */
+    fun removeHistory(query: String) {
+        viewModelScope.launch { historyStore.remove(query) }
+    }
+
     /** 组装搜索目标；Handle 创建失败按无能力处理，不拖垮其它服务器。 */
     private suspend fun buildTargets(): List<SearchTarget> {
         val servers = serverStore.observeServers().first()
@@ -110,5 +129,8 @@ class GlobalSearchViewModel @Inject constructor(
     private companion object {
         /** 输入去抖：连续击键只触发最后一次（冰 → 冰血 → 冰血暴）。 */
         const val DEBOUNCE_MS = 350L
+
+        /** UI 离开搜索页 5s 后停止上游收集。 */
+        const val STOP_TIMEOUT_MS = 5_000L
     }
 }
