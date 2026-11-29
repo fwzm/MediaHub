@@ -883,7 +883,9 @@ fun PlayerRoute(
             onDismiss = { showSourceDialog = false },
             onSelect = { option ->
                 showSourceDialog = false
-                onSwitchSource(option, state.positionMs)
+                if (shouldSwitchPlayerSource(option, viewModel.currentServerId, viewModel.currentItemId)) {
+                    onSwitchSource(option, state.positionMs)
+                }
             },
         )
     }

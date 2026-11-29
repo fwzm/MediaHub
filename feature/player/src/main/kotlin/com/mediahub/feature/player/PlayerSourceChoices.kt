@@ -23,3 +23,10 @@ fun playerSourceChoices(
 /** A picker only makes sense when more than one server actually contributed a line. */
 fun shouldShowPlayerSourceSelector(options: List<PlaybackSourceOption>): Boolean =
     options.map { it.serverId }.distinct().size >= 2
+
+/** Re-selecting the active copy must not rebuild the player and restart playback. */
+fun shouldSwitchPlayerSource(
+    option: PlaybackSourceOption,
+    currentServerId: String,
+    currentItemId: String,
+): Boolean = option.serverId != currentServerId || option.itemId != currentItemId

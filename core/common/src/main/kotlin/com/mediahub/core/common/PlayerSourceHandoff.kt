@@ -7,10 +7,12 @@ import java.util.concurrent.ConcurrentHashMap
  * Process-local handoff from the detail source resolver to the player.
  *
  * ADR-038 keeps canonical occurrences out of navigation arguments, so the detail page
- * publishes the already-resolved playable lines here and the player reads the entry
- * matching its own serverId/itemId. Entries are keyed by both ids: a stale detail page
- * can never leak its lines into another item's player. This is intentionally memory-only;
- * after process death the player simply starts with a single (current) source.
+ * publishes the already-resolved playable lines here. The player reads the aggregate for
+ * its own serverId/itemId. Because a line switch navigates to another copy's route, the
+ * same Snapshot is also registered under every playable copy's key, so the new player can
+ * still see the full aggregate and switch back. A later publish for a copy replaces that
+ * copy's key with its own aggregate. This is intentionally memory-only; after process
+ * death the player simply starts with a single (current) source.
  */
 object PlayerSourceHandoff {
     private const val MAX_OPTIONS = 64

@@ -26,6 +26,15 @@ class PlayerSourceChoicesTest {
         assertFalse(shouldShowPlayerSourceSelector(options))
     }
 
+    @Test
+    fun `active copy is not switched again`() {
+        val current = option("server-a", "a1", "线路 A")
+
+        assertFalse(shouldSwitchPlayerSource(current, currentServerId = "server-a", currentItemId = "a1"))
+        assertTrue(shouldSwitchPlayerSource(option("server-a", "a2", "线路 A2"), "server-a", "a1"))
+        assertTrue(shouldSwitchPlayerSource(option("server-b", "b1", "线路 B"), "server-a", "a1"))
+    }
+
     private fun option(serverId: String, itemId: String, label: String) = PlaybackSourceOption(
         serverId = serverId,
         serverName = label,
