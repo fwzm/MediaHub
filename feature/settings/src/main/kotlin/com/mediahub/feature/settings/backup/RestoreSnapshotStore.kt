@@ -108,7 +108,7 @@ class RestoreSnapshotStore private constructor(
 internal object RestoreImageCodec {
     fun encode(images: RestoreImages): ByteArray = ByteArrayOutputStream().use { bytes ->
         DataOutputStream(bytes).use { out ->
-            out.writeInt(3)
+            out.writeInt(4)
             out.snapshot(images.before); out.snapshot(images.after)
             out.preferences(images.beforePreferences); out.preferences(images.afterPreferences)
             out.text(images.record?.let(BackupDtos::encodePlanRecord))
@@ -117,7 +117,7 @@ internal object RestoreImageCodec {
     }
     fun decode(bytes: ByteArray): RestoreImages = DataInputStream(ByteArrayInputStream(bytes)).use { input ->
         val version = input.readInt()
-        require(version in 1..3) { "保护快照版本无效" }
+        require(version in 1..4) { "保护快照版本无效" }
         RestoreImages(input.snapshot(version), input.snapshot(version), input.preferences(version), input.preferences(version),
             input.text()?.let(BackupDtos::decodePlanRecord)).also {
             require(input.available() == 0) { "保护快照尾部无效" }
@@ -190,6 +190,7 @@ internal object RestoreImageCodec {
             writeBoolean(g.scrubEnabled); writeBoolean(g.doubleTapSeekBackwardEnabled); writeInt(g.doubleTapSeekBackwardSeconds)
             writeBoolean(g.doubleTapSeekForwardEnabled); writeInt(g.doubleTapSeekForwardSeconds); writeBoolean(g.longPressSpeedEnabled)
             writeFloat(g.longPressSpeedMin); writeFloat(g.longPressSpeedMax); writeBoolean(g.longPressDirectionalEnabled); writeFloat(g.longPressDefaultSpeed)
+            writeBoolean(g.doubleTapSidesToggleOverlay)
         }
         p.playerVisualEffects.let { v ->
             writeBoolean(v.enabled); text(v.preset.name); writeFloat(v.intensity)
@@ -199,15 +200,21 @@ internal object RestoreImageCodec {
         writeBoolean(p.showPlayerPlayButton)
     }
     private fun DataInputStream.preferences(version: Int) = UserPreferences(
-        PlaybackEngineMode.valueOf(required()), readFloat(), readInt(), readBoolean(), readBoolean(), readBoolean(), text()?.toLong(),
+        PlaybackEngineMode.valueOf(required()), readFloat(), readInt(), readBoolean(), readBoolean(), readBoolean(),
+        // preciseResumeSeek 不进入快照格式（跨端契约未扩展），恢复时保持默认 false。
+        false,
+        text()?.toLong(),
         readBoolean(), readBoolean(), readBoolean(),
         SubtitleStyle(readInt(), readInt(), readInt(), readInt(), readFloat(), readFloat(), readBoolean()),
-        PlayerGestures(readBoolean(), readBoolean(), readInt(), readBoolean(), readInt(), readBoolean(), readFloat(), readFloat(), readBoolean(), readFloat()),
+        PlayerGestures(readBoolean(), readBoolean(), readInt(), readBoolean(), readInt(), readBoolean(), readFloat(), readFloat(), readBoolean(), readFloat(),
+            doubleTapSidesToggleOverlay = if (version >= 3) readBoolean() else false),
         playerVisualEffects = if (version >= 2) PlayerVisualEffectsPreferences(
             readBoolean(), PlayerVisualPreset.valueOf(required()), readFloat(), readBoolean(), readBoolean(),
             VisualPerformanceMode.valueOf(required()),
         ) else PlayerVisualEffectsPreferences.Default,
         professionalInfo = if (version >= 2) ProfessionalInfoPreferences(readBoolean()) else ProfessionalInfoPreferences.Default,
-        showPlayerPlayButton = if (version >= 3) readBoolean() else true,
+        // v3 is already used by snapshots that carry doubleTapSidesToggleOverlay but not
+        // this field, so only v4 may consume the trailing play-button boolean.
+        showPlayerPlayButton = if (version >= 4) readBoolean() else true,
     )
 }
