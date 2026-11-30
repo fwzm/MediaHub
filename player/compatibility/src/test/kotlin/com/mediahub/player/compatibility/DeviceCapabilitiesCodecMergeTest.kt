@@ -46,7 +46,44 @@ class DeviceCapabilitiesCodecMergeTest {
         val capability = device.videoCapability(VideoCodec.HEVC)
 
         assertTrue(capability!!.supports10Bit)
-        assertTrue(capability.canDecode(3840, 2160, is10Bit = true))
+        assertTrue(device.canDecode(VideoCodec.HEVC, 3840, 2160, is10Bit = true))
+    }
+
+    @Test
+    fun `resolution and ten bit from different decoders never combine into one stream`() {
+        // 真实机型常见形态：硬解 4K 但只到 8bit；10bit 只有 1080p 档。
+        val device = DeviceCapabilities(
+            videoCodecs = setOf(
+                hevc(3840, 2160, tenBit = false),
+                hevc(1920, 1080, tenBit = true),
+            ),
+        )
+
+        // 两个组合各自都有真实解码器满足。
+        assertTrue(device.canDecode(VideoCodec.HEVC, 3840, 2160, is10Bit = false))
+        assertTrue(device.canDecode(VideoCodec.HEVC, 1920, 1080, is10Bit = true))
+        // 但 4K 10bit 是笛卡尔积凭空拼出的，必须判不可解。
+        assertFalse(device.canDecode(VideoCodec.HEVC, 3840, 2160, is10Bit = true))
+    }
+
+    @Test
+    fun `width and height are never borrowed across decoders`() {
+        val device = DeviceCapabilities(
+            videoCodecs = setOf(
+                hevc(4096, 1080),
+                hevc(1920, 2160),
+            ),
+        )
+
+        assertFalse(device.canDecode(VideoCodec.HEVC, 4096, 2160, is10Bit = false))
+        assertTrue(device.canDecode(VideoCodec.HEVC, 4096, 1080, is10Bit = false))
+    }
+
+    @Test
+    fun `unknown dimensions stay unblocked for an enumerated codec`() {
+        val device = DeviceCapabilities(videoCodecs = setOf(hevc(1920, 1080)))
+
+        assertTrue(device.canDecode(VideoCodec.HEVC, null, null, is10Bit = true))
     }
 
     @Test
