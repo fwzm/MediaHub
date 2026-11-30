@@ -100,6 +100,9 @@ class DetailViewModel @Inject constructor(
     private val _matchState = MutableStateFlow(ManualMatchState())
     val matchState: StateFlow<ManualMatchState> = _matchState.asStateFlow()
 
+    /** 元数据详情加载代号：用于丢弃晚到的旧响应。 */
+    private var metadataLoadGeneration = 0L
+
     /** 首选音轨/字幕语言（清单 6）：null 字段 = 未设置，保持播放器既有默认策略。 */
     private val _trackLanguagePreferences = MutableStateFlow<TrackLanguagePreferences?>(null)
     val trackLanguagePreferences: StateFlow<TrackLanguagePreferences?> =
@@ -396,10 +399,13 @@ class DetailViewModel @Inject constructor(
 
     /** 元数据详情/评分加载失败只降级为空，不影响已打开的详情页。 */
     private fun loadMetadataDetail(match: MetadataMatch) {
+        // 版本守卫：每次发起加载都推进代号；晚到的旧响应不得覆盖新匹配的详情。
+        val generation = ++metadataLoadGeneration
         viewModelScope.launch {
             try {
                 val provider = metadataEngine.registry.providerFor(match.source) ?: return@launch
                 val metadataDetail = provider.detail(match.metadataId) ?: return@launch
+                if (generation != metadataLoadGeneration) return@launch
                 _metadataState.value = _metadataState.value.copy(detail = metadataDetail)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
