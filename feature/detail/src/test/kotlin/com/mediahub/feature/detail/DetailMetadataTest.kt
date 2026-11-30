@@ -1,6 +1,8 @@
 package com.mediahub.feature.detail
 
 import androidx.lifecycle.SavedStateHandle
+import com.mediahub.core.database.prefs.UserPreferencesRepository
+import com.mediahub.core.database.repository.ProgressStore
 import com.mediahub.core.database.repository.ServerStore
 import com.mediahub.core.logging.LogTag
 import com.mediahub.core.logging.Logger
@@ -23,7 +25,9 @@ import com.mediahub.model.MediaServer
 import com.mediahub.model.MediaType
 import com.mediahub.model.PageRequest
 import com.mediahub.model.PagedResult
+import com.mediahub.model.PlaybackProgress
 import com.mediahub.model.ServerType
+import com.mediahub.model.UserPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -170,7 +174,24 @@ class DetailMetadataTest {
             FakeLogger(),
             engine,
             store,
+            NoopPreferences(),
+            NoopProgressStore(),
         )
+    }
+
+    private class NoopPreferences : UserPreferencesRepository {
+        override val flow: Flow<UserPreferences> = flowOf(UserPreferences())
+        override suspend fun update(transform: (UserPreferences) -> UserPreferences) = Unit
+    }
+
+    private class NoopProgressStore : ProgressStore {
+        override fun observeContinueWatching(limit: Int): Flow<List<PlaybackProgress>> =
+            flowOf(emptyList())
+
+        override suspend fun getResume(serverId: String, itemId: String): Long? = null
+        override suspend fun save(progress: PlaybackProgress) = Unit
+        override suspend fun get(serverId: String, itemId: String): PlaybackProgress? = null
+        override suspend fun clearAll(): Int = 0
     }
 
     @Test
