@@ -3,6 +3,7 @@ package com.mediahub.feature.player
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Audiotrack
@@ -31,11 +32,14 @@ internal fun PlayerTopChromeActions(
     onShowAudio: () -> Unit,
     onShowSubtitle: () -> Unit,
     modifier: Modifier = Modifier,
+    contentBefore: @Composable FlowRowScope.() -> Unit = {},
+    contentAfter: @Composable FlowRowScope.() -> Unit = {},
 ) {
     FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End,
     ) {
+        contentBefore()
         PlayerVisualEffectsEntry(onClick = onShowVisualEffects)
         PlayerTopChromeIconButton(
             icon = Icons.Default.Info,
@@ -52,6 +56,7 @@ internal fun PlayerTopChromeActions(
             contentDescriptionRes = R.string.player_subtitles_description,
             onClick = onShowSubtitle,
         )
+        contentAfter()
     }
 }
 
