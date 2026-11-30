@@ -182,17 +182,69 @@ class PlayerLiveTest {
         }
     }
 
+    @Test
+    fun `vod to live transition stops progress sync`() = runTest(dispatcher) {
+        val playback = FakePlayback()
+        val engine = FakeEngine()
+        val detail = MutableDetail(MediaType.MOVIE)
+        val saved = mutableListOf<PlaybackProgress>()
+        val vm = newViewModel(
+            // 不传 type，强制首次按详情判断为点播，之后详情改为直播。
+            savedState(""),
+            playback,
+            engine,
+            onSave = { saved += it },
+            detail = detail,
+        )
+
+        try {
+            runCurrent()
+            engine.emitProgress(progressAt(5_000))
+            advanceTimeBy(12_000)
+            runCurrent()
+            assertTrue("VOD progress should be persisted", saved.isNotEmpty())
+
+            // 同一播放器内切到直播：进度管线必须停止，不能继续落库。
+            detail.type = MediaType.LIVE_TV
+            vm.resolve()
+            runCurrent()
+            assertTrue(vm.isLivePlayback)
+
+            saved.clear()
+            engine.emitProgress(progressAt(9_000))
+            advanceTimeBy(12_000)
+            runCurrent()
+            assertTrue(
+                "VOD->live must stop the progress sync coordinator",
+                saved.isEmpty(),
+            )
+        } finally {
+            vm.stopAndFlush()
+            runCurrent()
+        }
+    }
+
+    private fun progressAt(positionMs: Long) = PlaybackProgress(
+        serverId = SERVER_ID,
+        itemId = CHANNEL_ID,
+        positionMs = positionMs,
+        durationMs = 600_000,
+        isPaused = false,
+        updatedAtEpochMs = 1,
+    )
+
     private fun newViewModel(
         handle: SavedStateHandle,
         playback: FakePlayback,
         engine: FakeEngine,
+        detail: MediaDetailProvider = FakeDetail(),
         onSave: (PlaybackProgress) -> Unit = {},
     ) = PlayerViewModel(
         savedStateHandle = handle,
         serverStore = FakeServerStore(),
         progressStore = FakeProgressStore(onSave = onSave),
         subtitleMemoryStore = NoSubtitleMemory,
-        registry = FakeRegistry(playback),
+        registry = FakeRegistry(playback, detail),
         media3EngineFactory = PlaybackEngineCreator { engine },
         mpvEngineFactory = PlaybackEngineCreator { FakeEngine() },
         engineHistory = InMemoryEnginePreferenceHistory(),
@@ -249,6 +301,8 @@ class PlayerLiveTest {
         override fun observeContinueWatching(limit: Int): Flow<List<PlaybackProgress>> = flowOf(emptyList())
         override suspend fun getResume(serverId: String, itemId: String): Long? = RESUME_MS
         override suspend fun save(progress: PlaybackProgress) = onSave(progress)
+        override suspend fun get(serverId: String, itemId: String): PlaybackProgress? = null
+        override suspend fun clearAll(): Int = 0
     }
 
     private class FakePlayback : MediaPlaybackProvider {
@@ -275,6 +329,17 @@ class PlayerLiveTest {
         )
     }
 
+    private class MutableDetail(var type: MediaType) : MediaDetailProvider {
+        override suspend fun getItemDetail(itemId: String): MediaDetail = MediaDetail(
+            item = MediaItem(
+                serverId = SERVER_ID,
+                id = itemId,
+                type = type,
+                title = "CCTV-1",
+            ),
+        )
+    }
+
     private class FakeProvider : MediaProvider {
         override val serverId: String = SERVER_ID
         override val type: ServerType = ServerType.IPTV
@@ -296,12 +361,15 @@ class PlayerLiveTest {
         override suspend fun testConnection(): ConnectionStatus = ConnectionStatus(ok = true)
     }
 
-    private class FakeRegistry(private val playback: MediaPlaybackProvider) : MediaProviderRegistry {
+    private class FakeRegistry(
+        private val playback: MediaPlaybackProvider,
+        private val detail: MediaDetailProvider = FakeDetail(),
+    ) : MediaProviderRegistry {
         override fun factoryFor(type: ServerType): com.mediahub.provider.api.MediaProviderFactory? = null
         override val supportedTypes: Set<ServerType> = setOf(ServerType.IPTV)
         override fun create(server: MediaServer): ProviderHandle = ProviderHandle(
             provider = FakeProvider(),
-            detail = FakeDetail(),
+            detail = detail,
             playback = playback,
         )
         override fun descriptors(): List<ProviderDescriptor> = emptyList()
