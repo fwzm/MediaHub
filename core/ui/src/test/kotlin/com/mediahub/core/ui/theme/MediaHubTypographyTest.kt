@@ -1,4 +1,4 @@
-package com.mediahub.app.ui.theme
+package com.mediahub.core.ui.theme
 
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -11,16 +11,18 @@ import org.junit.Test
  */
 class MediaHubTypographyTest {
 
+    private val typography = mediaHubTypography()
+
     @Test
     fun bodySmallUsesAuditScale() {
-        val style = MediaHubTypography.bodySmall
+        val style = typography.bodySmall
         assertEquals(13.sp, style.fontSize)
         assertEquals(19.sp, style.lineHeight)
     }
 
     @Test
     fun labelSmallUsesAuditScale() {
-        val style = MediaHubTypography.labelSmall
+        val style = typography.labelSmall
         assertEquals(11.sp, style.fontSize)
         assertEquals(14.sp, style.lineHeight)
         assertEquals(0.2.sp, style.letterSpacing)
@@ -28,7 +30,7 @@ class MediaHubTypographyTest {
 
     @Test
     fun labelMediumUsesAuditScale() {
-        val style = MediaHubTypography.labelMedium
+        val style = typography.labelMedium
         assertEquals(12.sp, style.fontSize)
         assertEquals(16.sp, style.lineHeight)
         assertEquals(FontWeight.Medium, style.fontWeight)
