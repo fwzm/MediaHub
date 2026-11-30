@@ -80,4 +80,20 @@ class ProgressRepositoryRetentionTest {
         assertEquals(1, deleted)
         assertEquals(listOf("fresh"), db.playbackProgressDao().getAll().map { it.itemId })
     }
+
+    @Test
+    fun `records with a missing timestamp are never treated as ancient`() = runBlocking {
+        db.playbackProgressDao().upsertAll(
+            listOf(
+                progress("unknown-time", 0L),
+                progress("old", now - 91L * dayMs),
+            ),
+        )
+
+        val deleted = repository.applyRetention(nowEpochMs = now, retentionDays = 90)
+
+        // 只有确实早于截止点的记录被删；updatedAtEpochMs=0 表示时间戳缺失，必须保留。
+        assertEquals(1, deleted)
+        assertEquals(listOf("unknown-time"), db.playbackProgressDao().getAll().map { it.itemId })
+    }
 }
