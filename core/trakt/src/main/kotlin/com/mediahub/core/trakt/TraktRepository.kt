@@ -9,6 +9,7 @@ import com.mediahub.model.TraktTrackedShow
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -151,6 +152,9 @@ class TraktRepository internal constructor(
         rateLimiter.acquire()
         val result = try {
             http.execute(method, path, query, jsonBody)
+        } catch (e: CancellationException) {
+            // 协程取消必须原样上抛，不能被当成网络失败吞掉。
+            throw e
         } catch (e: Exception) {
             return TraktHttpResult(code = 0, body = e.toTraktNetworkMessage(), retryAfterSeconds = null)
         }

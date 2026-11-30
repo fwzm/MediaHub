@@ -19,11 +19,11 @@ internal data class TraktHttpResult(
 /**
  * Trakt HTTP 传输层：只负责拼请求与读响应，不做限流与业务判断。
  */
-internal class TraktHttpClient(
+internal open class TraktHttpClient(
     private val config: TraktConfig,
     private val client: OkHttpClient = OkHttpClient(),
 ) {
-    suspend fun execute(
+    open suspend fun execute(
         method: String,
         path: String,
         query: Map<String, String> = emptyMap(),

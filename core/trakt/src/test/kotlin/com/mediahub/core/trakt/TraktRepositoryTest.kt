@@ -5,6 +5,7 @@ import com.mediahub.model.TraktResult
 import com.mediahub.model.TraktShow
 import com.mediahub.model.TraktTrackedShow
 import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -13,6 +14,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 
@@ -243,5 +245,32 @@ class TraktRepositoryTest {
 
         assertTrue(result is TraktResult.Failure)
         assertTrue((result as TraktResult.Failure).message.contains("网络异常"))
+    }
+
+    @Test
+    fun `cancellation is propagated instead of becoming a network failure`() = runBlocking {
+        val repo = TraktRepository(
+            config = TraktConfig(clientId = "test-client", accessToken = "test-token"),
+            watchlist = watchlist,
+            rateLimiter = TraktRateLimiter(minIntervalMs = 0L),
+            http = CancellingHttpClient(),
+            clockMs = { 0L },
+        )
+
+        try {
+            repo.searchShow("某剧", null)
+            fail("expected CancellationException")
+        } catch (e: CancellationException) {
+            // 期望：协程取消原样上抛，而不是被包装成 TraktResult.Failure
+        }
+    }
+
+    private class CancellingHttpClient : TraktHttpClient(TraktConfig()) {
+        override suspend fun execute(
+            method: String,
+            path: String,
+            query: Map<String, String>,
+            jsonBody: String?,
+        ): TraktHttpResult = throw CancellationException("cancelled")
     }
 }

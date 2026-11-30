@@ -44,8 +44,35 @@ class TraktRateLimiterTest {
     }
 
     @Test
-    fun `non rate limited responses do not start a cooldown`() {
+    fun `non rate limited responses do not start a cooldown`() = runBlocking {
         limiter.onResponse(200, retryAfterSeconds = null)
+        assertEquals(0L, limiter.cooldownRemainingMs())
+    }
+
+    @Test
+    fun `cooldown extended while sleeping is rechecked before allowing the request`() = runBlocking {
+        var extended = false
+        var now = 0L
+        val sleeps = mutableListOf<Long>()
+        lateinit var limiter: TraktRateLimiter
+        limiter = TraktRateLimiter(
+            minIntervalMs = 0L,
+            nowMs = { now },
+            sleep = { ms ->
+                sleeps += ms
+                now += ms
+                if (!extended) {
+                    extended = true
+                    // 模拟等待期间另一个请求收到 429，把冷却再延长 3 秒。
+                    limiter.onResponse(429, retryAfterSeconds = 3)
+                }
+            },
+        )
+        limiter.onResponse(429, retryAfterSeconds = 1)
+
+        limiter.acquire()
+
+        assertEquals(listOf(1_000L, 3_000L), sleeps)
         assertEquals(0L, limiter.cooldownRemainingMs())
     }
 }

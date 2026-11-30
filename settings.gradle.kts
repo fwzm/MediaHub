@@ -26,12 +26,14 @@ include(":app")
 
 include(":core:common")
 include(":core:model")
+include(":core:download")
 include(":core:network")
 include(":core:trakt")
 include(":core:database")
 include(":core:security")
 include(":core:logging")
 include(":core:ui")
+include(":core:danmaku")
 
 include(":player:engine")
 include(":player:mpv")
@@ -43,6 +45,7 @@ include(":provider:emby")
 include(":provider:jellyfin")
 include(":provider:webdav")
 include(":provider:local")
+include(":provider:iptv")
 
 include(":metadata")
 

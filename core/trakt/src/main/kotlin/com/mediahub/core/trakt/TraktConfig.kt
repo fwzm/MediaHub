@@ -8,7 +8,6 @@ package com.mediahub.core.trakt
  */
 data class TraktConfig(
     val clientId: String? = null,
-    val clientSecret: String? = null,
     val accessToken: String? = null,
     val baseUrl: String = DEFAULT_BASE_URL,
     /** 两次请求的最小间隔；Trakt 官方限额约 1000 次 / 5 分钟。 */
