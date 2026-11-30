@@ -173,7 +173,33 @@ class DetailRatingsTest {
             FakeLogger(),
             engine,
             store,
+            NoopPreferences(),
+            NoopProgressStore(),
         )
+    }
+
+    private class NoopPreferences : com.mediahub.core.database.prefs.UserPreferencesRepository {
+        override val flow: Flow<com.mediahub.model.UserPreferences> =
+            flowOf(com.mediahub.model.UserPreferences())
+
+        override suspend fun update(
+            transform: (com.mediahub.model.UserPreferences) -> com.mediahub.model.UserPreferences,
+        ) = Unit
+    }
+
+    private class NoopProgressStore : com.mediahub.core.database.repository.ProgressStore {
+        override fun observeContinueWatching(
+            limit: Int,
+        ): Flow<List<com.mediahub.model.PlaybackProgress>> = flowOf(emptyList())
+
+        override suspend fun getResume(serverId: String, itemId: String): Long? = null
+        override suspend fun save(progress: com.mediahub.model.PlaybackProgress) = Unit
+        override suspend fun get(
+            serverId: String,
+            itemId: String,
+        ): com.mediahub.model.PlaybackProgress? = null
+
+        override suspend fun clearAll(): Int = 0
     }
 
     private fun storedMatch(): MetadataMatch = MetadataMatch(

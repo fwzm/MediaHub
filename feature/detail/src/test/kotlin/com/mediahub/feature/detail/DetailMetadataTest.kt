@@ -1,6 +1,8 @@
 package com.mediahub.feature.detail
 
 import androidx.lifecycle.SavedStateHandle
+import com.mediahub.core.database.prefs.UserPreferencesRepository
+import com.mediahub.core.database.repository.ProgressStore
 import com.mediahub.core.database.repository.ServerStore
 import com.mediahub.core.logging.LogTag
 import com.mediahub.core.logging.Logger
@@ -13,6 +15,7 @@ import com.mediahub.metadata.MetadataProvider
 import com.mediahub.metadata.MetadataResult
 import com.mediahub.metadata.MetadataSource
 import com.mediahub.metadata.match.ManualMatchService
+import com.mediahub.metadata.match.MatchCandidate
 import com.mediahub.metadata.match.MetadataMatch
 import com.mediahub.metadata.match.MetadataMatchStore
 import com.mediahub.metadata.ratings.RatingsService
@@ -23,7 +26,10 @@ import com.mediahub.model.MediaServer
 import com.mediahub.model.MediaType
 import com.mediahub.model.PageRequest
 import com.mediahub.model.PagedResult
+import com.mediahub.model.PlaybackProgress
 import com.mediahub.model.ServerType
+import com.mediahub.model.UserPreferences
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -170,7 +176,24 @@ class DetailMetadataTest {
             FakeLogger(),
             engine,
             store,
+            NoopPreferences(),
+            NoopProgressStore(),
         )
+    }
+
+    private class NoopPreferences : UserPreferencesRepository {
+        override val flow: Flow<UserPreferences> = flowOf(UserPreferences())
+        override suspend fun update(transform: (UserPreferences) -> UserPreferences) = Unit
+    }
+
+    private class NoopProgressStore : ProgressStore {
+        override fun observeContinueWatching(limit: Int): Flow<List<PlaybackProgress>> =
+            flowOf(emptyList())
+
+        override suspend fun getResume(serverId: String, itemId: String): Long? = null
+        override suspend fun save(progress: PlaybackProgress) = Unit
+        override suspend fun get(serverId: String, itemId: String): PlaybackProgress? = null
+        override suspend fun clearAll(): Int = 0
     }
 
     @Test
@@ -255,5 +278,64 @@ class DetailMetadataTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals("movie/550", vm.metadataState.value.match?.metadataId)
+    }
+
+    @Test
+    fun `partial source failures are exposed in match state`() = runTest(testDispatcher) {
+        val failing = object : MetadataProvider {
+            override val source: MetadataSource = MetadataSource.TMDB
+
+            override suspend fun search(query: String, year: Int?): List<MetadataResult> =
+                throw MetadataException(503, "刮削服务暂不可用")
+
+            override suspend fun detail(metadataId: String): MetadataDetail? = null
+        }
+        val vm = createViewModel(engine(failing), FakeMatchStore())
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.openMatchDialog()
+        vm.searchMetadataMatch()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(1, vm.matchState.value.failures.size)
+        assertEquals(MetadataSource.TMDB, vm.matchState.value.failures.single().source)
+    }
+
+    @Test
+    fun `stale detail response cannot overwrite a newer match`() = runTest(testDispatcher) {
+        val slowGate = CompletableDeferred<Unit>()
+        val provider = object : MetadataProvider {
+            override val source: MetadataSource = MetadataSource.TMDB
+
+            override suspend fun search(query: String, year: Int?): List<MetadataResult> = emptyList()
+
+            override suspend fun detail(metadataId: String): MetadataDetail? {
+                if (metadataId == "slow") slowGate.await()
+                return MetadataDetail(source = MetadataSource.TMDB, id = metadataId, title = metadataId)
+            }
+        }
+        val store = FakeMatchStore()
+        store.entries["srv" to "test"] = MetadataMatch(
+            source = MetadataSource.TMDB,
+            metadataId = "slow",
+            title = "旧匹配",
+        )
+        val vm = createViewModel(engine(provider), store)
+        // 初始化会恢复 slow 匹配并挂起等待详情。
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        vm.applyMetadataMatch(
+            MatchCandidate(
+                result = MetadataResult(MetadataSource.TMDB, "fast", "新匹配", 2001),
+                score = 100,
+                reasons = emptyList(),
+            ),
+        )
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        // 旧的 slow 响应此时才返回，不得覆盖 fast 的详情。
+        slowGate.complete(Unit)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("fast", vm.metadataState.value.detail?.id)
     }
 }

@@ -70,6 +70,15 @@ fun ManualMatchDialog(
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
+                if (state.failures.isNotEmpty()) {
+                    Text(
+                        "部分刮削源失败：" +
+                            state.failures.joinToString("、") { "${it.source.label}（${it.message}）" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
                 if (state.candidates.isNotEmpty()) {
                     Column(
                         modifier = Modifier
