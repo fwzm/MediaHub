@@ -31,15 +31,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mediahub.core.ui.AdaptiveLayoutPolicy
-import com.mediahub.core.ui.MediaHubAccentLine
-import com.mediahub.core.ui.MediaHubCard
-import com.mediahub.core.ui.MediaHubLabel
 import com.mediahub.core.ui.MediaHubSectionHeader
 import com.mediahub.core.ui.MediaHubStatus
 import com.mediahub.core.ui.theme.MediaHubSpacing
