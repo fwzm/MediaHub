@@ -11,6 +11,7 @@ class PlaybackSpeedPolicyTest {
             PlaybackSpeedStatus.NETWORK,
             PlaybackSpeedPolicy.status(
                 bytesPerSecond = 120_000,
+                isReadingFromCache = false,
                 isBuffering = true,
                 positionMs = 10_000,
                 bufferedPositionMs = 60_000,
@@ -25,6 +26,7 @@ class PlaybackSpeedPolicyTest {
             PlaybackSpeedStatus.CACHED,
             PlaybackSpeedPolicy.status(
                 bytesPerSecond = 0,
+                isReadingFromCache = true,
                 isBuffering = true,
                 positionMs = 10_000,
                 bufferedPositionMs = 11_000,
@@ -39,6 +41,7 @@ class PlaybackSpeedPolicyTest {
             PlaybackSpeedStatus.UNKNOWN,
             PlaybackSpeedPolicy.status(
                 bytesPerSecond = 0,
+                isReadingFromCache = true,
                 isBuffering = false,
                 positionMs = 10_000,
                 bufferedPositionMs = 10_999,
@@ -53,6 +56,7 @@ class PlaybackSpeedPolicyTest {
             PlaybackSpeedStatus.UNKNOWN,
             PlaybackSpeedPolicy.status(
                 bytesPerSecond = 0,
+                isReadingFromCache = true,
                 isBuffering = false,
                 positionMs = 10_000,
                 bufferedPositionMs = 60_000,
@@ -67,6 +71,7 @@ class PlaybackSpeedPolicyTest {
             PlaybackSpeedStatus.UNKNOWN,
             PlaybackSpeedPolicy.status(
                 bytesPerSecond = 0,
+                isReadingFromCache = true,
                 isBuffering = false,
                 positionMs = 10_000,
                 bufferedPositionMs = 60_000,
@@ -81,9 +86,10 @@ class PlaybackSpeedPolicyTest {
             PlaybackSpeedStatus.BUFFERING,
             PlaybackSpeedPolicy.status(
                 bytesPerSecond = 0,
+                isReadingFromCache = false,
                 isBuffering = true,
                 positionMs = 10_000,
-                bufferedPositionMs = 10_000,
+                bufferedPositionMs = 60_000,
                 playWhenReady = true,
                 isEnded = false,
             ),

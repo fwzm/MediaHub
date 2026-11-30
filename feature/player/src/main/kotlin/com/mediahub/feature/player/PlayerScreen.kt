@@ -157,7 +157,6 @@ fun PlayerRoute(
     val serverDisplayName by viewModel.serverDisplayName.collectAsStateWithLifecycle()
     val serverIcon by viewModel.serverIcon.collectAsStateWithLifecycle()
     val downloadSpeedBps by viewModel.engine.downloadSpeedBps.collectAsStateWithLifecycle()
-    val cacheReadSpeedBps by viewModel.engine.cacheReadSpeedBps.collectAsStateWithLifecycle()
     val isReadingFromCache by viewModel.engine.isReadingFromCache.collectAsStateWithLifecycle()
     val diagnostics by viewModel.diagnostics.collectAsStateWithLifecycle()
     val subtitleCues by viewModel.engine.subtitleCues.collectAsStateWithLifecycle()
@@ -668,7 +667,6 @@ fun PlayerRoute(
                         serverDisplayName = serverDisplayName,
                         serverIcon = serverIcon,
                         downloadSpeedBps = downloadSpeedBps,
-                        cacheReadSpeedBps = cacheReadSpeedBps,
                         isReadingFromCache = isReadingFromCache,
                         batteryLevel = batteryLevel,
                         diagnostics = diagnostics,
@@ -968,7 +966,6 @@ private fun PlayerControls(
     serverDisplayName: String?,
     serverIcon: String?,
     downloadSpeedBps: Long,
-    cacheReadSpeedBps: Long,
     isReadingFromCache: Boolean,
     batteryLevel: Int?,
     diagnostics: PlaybackDiagnosticsState?,
@@ -1011,6 +1008,7 @@ private fun PlayerControls(
     )
     val speedStatus = PlaybackSpeedPolicy.status(
         bytesPerSecond = downloadSpeedBps,
+        isReadingFromCache = isReadingFromCache,
         isBuffering = state.isBuffering,
         positionMs = state.positionMs,
         bufferedPositionMs = state.bufferedPositionMs,
@@ -1021,6 +1019,7 @@ private fun PlayerControls(
         initialValue = false,
         state.isBuffering,
         isReadingFromCache,
+        speedStatus,
     ) {
         value = false
         if (state.isBuffering) {
@@ -1029,7 +1028,7 @@ private fun PlayerControls(
                 isBuffering = state.isBuffering,
                 isReadingFromCache = isReadingFromCache,
                 bufferingAgeMs = BufferingIndicatorPolicy.GRACE_MS,
-            )
+            ) && PlaybackSpeedPolicy.shouldShowBufferingIndicator(state.isBuffering, speedStatus)
         }
     }
     BoxWithConstraints(modifier = modifier.testTag(PlayerVisualTestTags.PLAYER_CONTROLS)) {
