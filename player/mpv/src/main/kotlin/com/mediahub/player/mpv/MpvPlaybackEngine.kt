@@ -9,6 +9,7 @@ import com.mediahub.core.logging.Logger
 import com.mediahub.core.network.HttpClientFactory
 import com.mediahub.core.network.OriginScopedCredentialInterceptor
 import com.mediahub.core.network.PlaybackError
+import com.mediahub.model.HdrType
 import com.mediahub.model.PlaybackProgress
 import com.mediahub.model.PlaybackSource
 import com.mediahub.model.SubtitleStyle
@@ -18,6 +19,7 @@ import com.mediahub.player.engine.PlaybackEnginePort
 import com.mediahub.player.engine.PlaybackEvent
 import com.mediahub.player.engine.PlaybackEventMessage
 import com.mediahub.player.engine.PlaybackEventSnapshot
+import com.mediahub.player.engine.PlaybackObservedInfo
 import com.mediahub.player.engine.PlaybackSession
 import com.mediahub.player.engine.PlaybackStartupTrace
 import com.mediahub.player.engine.PlaybackUiState
@@ -170,7 +172,12 @@ class MpvPlaybackEngine internal constructor(
             old?.acceptsUpdates = false
             old?.playJob?.cancel()
             old?.progressJob?.cancel()
-            _uiState.value = PlaybackUiState(durationMs = session.source.durationMs ?: 0, mediaTitle = session.itemTitle)
+            _uiState.value = PlaybackUiState(
+                durationMs = session.source.durationMs ?: 0,
+                mediaTitle = session.itemTitle,
+                // 渲染器是跨会话不变的承载事实；格式/解码器观测随新媒体会话清空。
+                observed = PlaybackObservedInfo(renderer = _uiState.value.observed.renderer),
+            )
             // LAZY ensures stop/release can always cancel the job, even with an immediate dispatcher.
             next.playJob = scope.launch(start = CoroutineStart.LAZY) { initialize(next) }
             old
@@ -249,11 +256,17 @@ class MpvPlaybackEngine internal constructor(
                     }
                     // M2（ADR-044）：只下发有二进制证据的选项；证据缺失（null）时不干预。
                     // 任何异常都不得影响起播——降级为空选项集。
+                    val deviceSupportsSourceHdr = runCatching { hdrEvidence.supports(src.hdrType) }.getOrNull()
                     runCatching {
                         MpvTuningOptions.build(
                             MpvTuningInput(
                                 sourceHdr = src.hdrType,
-                                deviceSupportsSourceHdr = hdrEvidence.supports(src.hdrType),
+                                deviceSupportsSourceHdr = deviceSupportsSourceHdr,
+                                // 缺陷 7：多声道下混归一化，避免立体声输出上声音偏小。
+                                normalizeDownmix = MpvAudioGainPolicy.shouldNormalizeDownmix(src.audioCodec),
+                                // 缺陷 46：杜比视界且设备明确不支持时，硬解初始化会失败 → 软解兜底。
+                                softwareDecode = src.hdrType == HdrType.DOLBY_VISION &&
+                                    deviceSupportsSourceHdr == false,
                             ),
                         )
                     }.getOrDefault(emptyList()).forEach { tuning ->
@@ -261,6 +274,8 @@ class MpvPlaybackEngine internal constructor(
                         logger.i(LogTag.PLAYER, "mpv tuning " + tuning.name + "=" + tuning.value)
                     }
                     val startMs = s.startPositionMs ?: s.resumePositionMs
+                    // 条目 124：按会话精度设置起播 seek（必须在 init 之前）。
+                    m.setOptionString(MpvResumeSeekOption.NAME, MpvResumeSeekOption.value(s.resumeSeekMode))
                     if (startMs != null && startMs > 0) m.setOptionString("start", (startMs / 1000.0).toString())
                     logger.i(LogTag.PLAYER, "mpv container=$container video=${src.videoCodec} audio=${src.audioCodec} startMs=$startMs")
                     checkCurrent()
@@ -274,7 +289,19 @@ class MpvPlaybackEngine internal constructor(
                     m.observeProperty("duration", MpvInstance.Format.DOUBLE)
                     m.observeProperty("pause", MpvInstance.Format.FLAG)
                     m.observeProperty("speed", MpvInstance.Format.DOUBLE)
+                    // 条目 137：向 UI 提供视频尺寸，让画面容器与 mpv 内部宽高比一致。
+                    m.observeProperty("width", MpvInstance.Format.DOUBLE)
+                    m.observeProperty("height", MpvInstance.Format.DOUBLE)
                     m.observeProperty("media-title", MpvInstance.Format.STRING)
+                    // 运行观测（真实解码器/渲染器/码率/帧率）：mpv 只提供属性快照，未观测到保持 null。
+                    m.observeProperty("video-codec", MpvInstance.Format.STRING)
+                    m.observeProperty("audio-codec", MpvInstance.Format.STRING)
+                    m.observeProperty("hwdec-current", MpvInstance.Format.STRING)
+                    m.observeProperty("current-vo", MpvInstance.Format.STRING)
+                    m.observeProperty("file-format", MpvInstance.Format.STRING)
+                    m.observeProperty("video-bitrate", MpvInstance.Format.DOUBLE)
+                    m.observeProperty("audio-bitrate", MpvInstance.Format.DOUBLE)
+                    m.observeProperty("container-fps", MpvInstance.Format.DOUBLE)
                     checkCurrent()
                     tr?.record(PlaybackStartupTrace.Milestone.MPV_LOADFILE)
                     m.command(arrayOf("loadfile", bridgeUrl))
@@ -342,11 +369,26 @@ class MpvPlaybackEngine internal constructor(
                 "time-pos" -> _uiState.update { it.copy(positionMs = (value * 1000).toLong()) }
                 "duration" -> if (value > 0) _uiState.update { it.copy(durationMs = (value * 1000).toLong()) }
                 "speed" -> _uiState.update { it.copy(speed = value.toFloat()) }
+                "video-bitrate" -> _uiState.update { it.copy(observed = it.observed.withVideoBitrate(value)) }
+                "audio-bitrate" -> _uiState.update { it.copy(observed = it.observed.withAudioBitrate(value)) }
+                "container-fps" -> _uiState.update { it.copy(observed = it.observed.withFrameRate(value)) }
+                "width" -> if (value > 0) _uiState.update { it.copy(videoWidth = value.toInt()) }
+                "height" -> if (value > 0) _uiState.update { it.copy(videoHeight = value.toInt()) }
             }
         }
         override fun property(name: String, value: String) = withCurrent(run) {
             // The session owns a known item title; native media-title can be a bridge transport filename.
-            if (name == "media-title" && run.session.itemTitle.isBlank()) _uiState.update { it.copy(mediaTitle = value) }
+            when (name) {
+                "media-title" -> if (run.session.itemTitle.isBlank()) _uiState.update { it.copy(mediaTitle = value) }
+                "video-codec" -> _uiState.update { it.copy(observed = it.observed.withVideoCodec(value)) }
+                "audio-codec" -> _uiState.update { it.copy(observed = it.observed.withAudioCodec(value)) }
+                // hwdec-current 是解码后端（mediacodec/no…），mpv 不提供具体解码器名；如实单列。
+                "hwdec-current" -> if (value != "no") {
+                    _uiState.update { it.copy(observed = it.observed.withHwdec(value)) }
+                }
+                "current-vo" -> _uiState.update { it.copy(observed = it.observed.withRenderer(value)) }
+                "file-format" -> _uiState.update { it.copy(observed = it.observed.withContainer(value)) }
+            }
         }
         override fun event(event: MpvInstance.Event) = withCurrent(run) {
             val tr = run.session.trace
@@ -435,6 +477,12 @@ class MpvPlaybackEngine internal constructor(
         synchronized(stateLock) {
             if (released) return
             attachedSurface = surface
+        }
+        if (surface != null) {
+            // 画面由 UI 的 AndroidView + SurfaceView 承载：结构事实；mpv 的 current-vo 后续会覆盖为实际 vo。
+            _uiState.update {
+                it.copy(observed = it.observed.withRenderer(PlaybackObservedInfo.SURFACE_VIEW_RENDERER))
+            }
         }
         withNative { run, _ ->
             val latest = synchronized(stateLock) { attachedSurface }
