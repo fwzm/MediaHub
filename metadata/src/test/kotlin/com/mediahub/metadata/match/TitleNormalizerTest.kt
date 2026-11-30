@@ -66,4 +66,48 @@ class TitleNormalizerTest {
         assertNull(parsed.season)
         assertNull(parsed.episode)
     }
+
+    @Test
+    fun `year-only titles are preserved and not treated as release year`() {
+        assertEquals("1917", TitleNormalizer.normalize("1917"))
+        assertEquals("2012", TitleNormalizer.normalize("2012"))
+
+        val first = TitleNormalizer.parse("1917")
+        assertEquals("1917", first.title)
+        assertNull(first.year)
+
+        val second = TitleNormalizer.parse("2012")
+        assertEquals("2012", second.title)
+        assertNull(second.year)
+    }
+
+    @Test
+    fun `future looking year inside a title is kept`() {
+        assertEquals("blade runner 2049", TitleNormalizer.normalize("Blade Runner 2049"))
+
+        val parsed = TitleNormalizer.parse("Blade Runner 2049")
+        assertEquals("blade runner 2049", parsed.title)
+        assertNull(parsed.year)
+
+        val withReleaseYear = TitleNormalizer.parse("Blade Runner 2049 2017")
+        assertEquals("blade runner 2049", withReleaseYear.title)
+        assertEquals(2017, withReleaseYear.year)
+    }
+
+    @Test
+    fun `hyphenated title words survive release group stripping`() {
+        assertEquals("spider man", TitleNormalizer.normalize("Spider-Man"))
+        assertEquals("x men", TitleNormalizer.normalize("X-Men"))
+        assertEquals(
+            "spider man",
+            TitleNormalizer.normalize("Spider-Man.2002.1080p.BluRay.x264-SPARKS"),
+        )
+    }
+
+    @Test
+    fun `parses chinese numeral season markers`() {
+        assertEquals(3, TitleNormalizer.parse("老友记 第三季").season)
+        assertEquals(12, TitleNormalizer.parse("老友记 第十二季").season)
+        assertEquals(20, TitleNormalizer.parse("老友记 第二十季").season)
+    }
 }

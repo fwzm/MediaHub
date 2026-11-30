@@ -23,6 +23,17 @@ fun secret(name: String): String = metadataSecrets.getProperty(name)?.trim().orE
 fun buildConfigString(value: String): String =
     "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
+// 弹弹play 开放 API 凭据：只从本地 Gradle 属性读取（gradle.properties / -P 参数），
+// 不写入仓库、不进入日志。未配置时在线弹幕保持关闭并给出明确错误。
+val danDanPlayAppId = providers.gradleProperty("mediahub.dandanplay.appId")
+    .orElse("")
+    .get()
+    .replace("\"", "")
+val danDanPlayAppSecret = providers.gradleProperty("mediahub.dandanplay.appSecret")
+    .orElse("")
+    .get()
+    .replace("\"", "")
+
 android {
     namespace = "com.mediahub.app"
     compileSdk = 36
@@ -37,6 +48,8 @@ android {
 
         buildConfigField("String", "TMDB_API_KEY", buildConfigString(secret("tmdb.apiKey")))
         buildConfigField("String", "MDBLIST_API_KEY", buildConfigString(secret("mdblist.apiKey")))
+        buildConfigField("String", "DANDANPLAY_APP_ID", "\"$danDanPlayAppId\"")
+        buildConfigField("String", "DANDANPLAY_APP_SECRET", "\"$danDanPlayAppSecret\"")
     }
 
     buildTypes {
@@ -59,6 +72,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
@@ -77,6 +94,7 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:security"))
     implementation(project(":core:logging"))
+    implementation(project(":core:danmaku"))
     implementation(project(":core:ui"))
     implementation(project(":metadata"))
     implementation(libs.room.runtime)
@@ -91,6 +109,8 @@ dependencies {
     implementation(project(":provider:jellyfin"))
     implementation(project(":provider:webdav"))
     implementation(project(":provider:local"))
+    implementation(project(":provider:iptv"))
+    implementation(project(":core:download"))
 
     implementation(project(":feature:home"))
     implementation(project(":feature:server"))
@@ -121,6 +141,7 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.coil.compose)
+    implementation(libs.coil.video)
 
     testImplementation(libs.okhttp.mockwebserver)
     // A2-6 联合链路测试（WebDavJointChainTest）：真实 VM/Registry/Factory + Robolectric。
