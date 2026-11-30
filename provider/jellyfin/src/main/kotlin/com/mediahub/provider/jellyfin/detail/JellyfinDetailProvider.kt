@@ -48,6 +48,8 @@ class JellyfinDetailProvider(
                     } ?: person
                 },
             )
+            // JellyfinDetailMapper 已把 mediaSources 映射为 versions（含音轨/字幕/章节），
+            // 此处只替换 enrich 后的 item，避免再用 JellyfinVersionMapper 覆盖。
             detail.copy(item = enriched)
         } catch (e: Exception) {
             throw JellyfinProviderSupport.mapError(server.id, e)
