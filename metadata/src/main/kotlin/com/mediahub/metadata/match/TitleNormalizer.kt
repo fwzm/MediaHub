@@ -41,8 +41,12 @@ object TitleNormalizer {
     private val SXXEXX_CAPTURE = Regex("\\bs(\\d{1,2})\\s*e(\\d{1,3})\\b", RegexOption.IGNORE_CASE)
     private val NXM_CAPTURE = Regex("\\b(\\d{1,2})x(\\d{1,3})\\b", RegexOption.IGNORE_CASE)
     private val SEASON_WORD_CAPTURE = Regex("\\bseason\\s*(\\d{1,2})\\b", RegexOption.IGNORE_CASE)
-    private val SEASON_CN_CAPTURE = Regex("第\\s*(\\d{1,3})\\s*[季部]")
+    private val SEASON_CN_CAPTURE = Regex("第\\s*(\\d{1,3}|[一二三四五六七八九十]+)\\s*[季部]")
     private val SEASON_ONLY_CAPTURE = Regex("\\bs(\\d{1,2})\\b", RegexOption.IGNORE_CASE)
+
+    /** 发行年份的合理区间；区间外的四位数视为标题的一部分（如 Blade Runner 2049）。 */
+    private const val MIN_RELEASE_YEAR = 1900
+    private const val MAX_RELEASE_YEAR = 2035
 
     fun normalize(raw: String): String {
         if (raw.isBlank()) return ""
@@ -55,16 +59,19 @@ object TitleNormalizer {
         text = SEASON_WORD.replace(text, " ")
         text = SEASON_CN.replace(text, " ")
         text = SEASON_ONLY.replace(text, " ")
+        // 只有出现过发布词（分辨率/编码等）时，末尾的 -GROUP 才按发布组处理；
+        // 否则 Spider-Man / X-Men 这类连字符标题会被误截断。
+        val hasReleaseToken = RELEASE_TOKEN.containsMatchIn(text)
         text = RELEASE_TOKEN.replace(text, " ")
-        text = RELEASE_GROUP.replace(text, " ")
-        text = YEAR.replace(text, " ")
+        if (hasReleaseToken) text = RELEASE_GROUP.replace(text, " ")
+        releaseYearMatch(text)?.let { text = text.removeRange(it.range) }
         text = NON_WORD.replace(text, " ")
         return text.trim().replace(WHITESPACE, " ")
     }
 
     fun parse(raw: String): ParsedTitle {
         val folded = Normalizer.normalize(raw, Normalizer.Form.NFKC).lowercase()
-        val year = YEAR.findAll(folded).lastOrNull()?.value?.toIntOrNull()
+        val year = releaseYearMatch(folded)?.value?.toIntOrNull()
 
         var season: Int? = null
         var episode: Int? = null
@@ -77,7 +84,7 @@ object TitleNormalizer {
         } ?: SEASON_WORD_CAPTURE.find(folded)?.let {
             season = it.groupValues[1].toIntOrNull()
         } ?: SEASON_CN_CAPTURE.find(folded)?.let {
-            season = it.groupValues[1].toIntOrNull()
+            season = parseSeasonNumber(it.groupValues[1])
         } ?: SEASON_ONLY_CAPTURE.find(folded)?.let {
             season = it.groupValues[1].toIntOrNull()
         }
@@ -88,5 +95,38 @@ object TitleNormalizer {
             season = season,
             episode = episode,
         )
+    }
+
+    /**
+     * 找出真正应剥离的发行年份：必须是合理年份，且剥离后仍留有标题内容。
+     * 因此 "1917" / "2012" 整体保留为标题，而 "Blade Runner 2049 2017" 只剥离 2017。
+     */
+    private fun releaseYearMatch(text: String): MatchResult? =
+        YEAR.findAll(text).lastOrNull { match ->
+            val year = match.value.toIntOrNull() ?: return@lastOrNull false
+            year in MIN_RELEASE_YEAR..MAX_RELEASE_YEAR &&
+                text.removeRange(match.range).any { it.isLetterOrDigit() }
+        }
+
+    /** 中文数字季标记（第三季 / 第十二季 / 第二十季）转成阿拉伯数字。 */
+    private fun parseSeasonNumber(raw: String): Int? {
+        raw.toIntOrNull()?.let { return it }
+        val digits = "零一二三四五六七八九"
+        var total = 0
+        var current = 0
+        for (ch in raw) {
+            when (ch) {
+                '十' -> {
+                    total += (if (current == 0) 1 else current) * 10
+                    current = 0
+                }
+                else -> {
+                    val value = digits.indexOf(ch)
+                    if (value < 0) return null
+                    current = value
+                }
+            }
+        }
+        return total + current
     }
 }
