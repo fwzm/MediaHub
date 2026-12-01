@@ -58,12 +58,12 @@ public sealed class SourceSyncContractTests
         });
     }
 
-    /// <summary>Windows has seven enum values; only the six with a wire value are mappable, Unknown is not.</summary>
+    /// <summary>Windows has nine enum values; only the six with a shared wire value are mappable.</summary>
     [Fact]
-    public void WindowsSourceTypeMap_SixOfSevenEnumValuesAreMappable()
+    public void WindowsSourceTypeMap_SixOfNineEnumValuesAreMappable()
     {
         ServerType[] all = Enum.GetValues<ServerType>();
-        Assert.Equal(7, all.Length);
+        Assert.Equal(9, all.Length);
         Assert.Null(WindowsSourceTypeMap.ToWire(ServerType.Unknown));
         Assert.Equal(6, all.Count(type => WindowsSourceTypeMap.ToWire(type) is not null));
         Assert.False(WindowsSourceTypeMap.TryToServerType("unknown", out _));
