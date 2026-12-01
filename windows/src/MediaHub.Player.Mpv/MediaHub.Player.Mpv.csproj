@@ -34,10 +34,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="MediaHub.Tests" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\MediaHub.Domain\MediaHub.Domain.csproj" />
     <ProjectReference Include="..\MediaHub.Player\MediaHub.Player.csproj" />
   </ItemGroup>
