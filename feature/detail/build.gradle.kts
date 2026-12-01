@@ -38,6 +38,7 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":provider:api"))
     implementation(project(":metadata"))
+    implementation(project(":core:trakt"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

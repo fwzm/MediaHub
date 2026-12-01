@@ -199,15 +199,15 @@ class DetailViewModelTest {
             }
         }
         return DetailViewModel(
-            savedStateHandle,
-            fakeServerStore(),
-            registry,
-            CanonicalSourceResolver(fakeServerStore(), registry, FakeLogger()),
-            FakeLogger(),
-            disabledEngine(),
-            noopMatchStore(),
-            preferences,
-            progressStore,
+            savedStateHandle = savedStateHandle,
+            serverStore = fakeServerStore(),
+            registry = registry,
+            sourceResolver = CanonicalSourceResolver(fakeServerStore(), registry, FakeLogger()),
+            logger = FakeLogger(),
+            metadataEngine = disabledEngine(),
+            matchStore = noopMatchStore(),
+            userPreferencesRepository = preferences,
+            progressStore = progressStore,
         )
     }
 
