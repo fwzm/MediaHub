@@ -50,7 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -62,6 +62,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mediahub.core.ui.BackdropImage
 import com.mediahub.core.ui.MediaHubStatus
 import com.mediahub.core.ui.PosterImage
@@ -353,9 +354,10 @@ fun DetailBody(
     val posterWidth = detailPosterWidthDp(LocalConfiguration.current.screenWidthDp)
     Column(modifier = modifier.verticalScroll(rememberScrollState())) {
         // 收尾项 1：手动匹配结果跨重启回显；打开即替换到匹配到的条目。
-        // 仪器测试/预览等宿主可能没有 Hilt 组件，此时不解析 ViewModel，条幅自然不显示。
+        // 仪器测试/预览等宿主的 ViewModelStoreOwner 不是 Hilt 组件（如普通 ComponentActivity），
+        // 此时不解析 ViewModel，条幅自然不显示。
         val manualMatchHostAvailable =
-            LocalContext.current.applicationContext is GeneratedComponentManager<*>
+            LocalViewModelStoreOwner.current is GeneratedComponentManager<*>
         ManualMatchedBanner(
             onOpenTarget = { targetId, targetTitle ->
                 onSwitchSource?.invoke(item.serverId, targetId, targetTitle)
