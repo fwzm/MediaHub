@@ -28,6 +28,11 @@ import com.mediahub.feature.settings.FileDiagnosticsExportPort
 import com.mediahub.core.network.ApiClient
 import com.mediahub.core.network.HttpClientFactory
 import com.mediahub.core.network.MediaHttpClient
+import com.mediahub.metadata.MetadataEngine
+import com.mediahub.metadata.MetadataHttpClient
+import com.mediahub.metadata.MetadataRemoteConfig
+import com.mediahub.metadata.OkHttpMetadataHttpClient
+import com.mediahub.metadata.match.MetadataMatchStore
 import com.mediahub.core.security.KeystoreSecretStorage
 import com.mediahub.core.security.CredentialVault
 import com.mediahub.core.security.SecretStorage
@@ -364,6 +369,22 @@ object AppModule {
         com.mediahub.feature.search.engine.GlobalSearchEngine(perServerTimeoutMs = 8_000, maxConcurrency = 4)
 
     /**
+     * 刮削引擎装配（本轮 UI 接线）：密钥来自未跟踪的 local.properties / secrets.properties，
+     * 经 BuildConfig 注入。缺省时 [MetadataEngine.available] 为 false —— 详情页隐藏手动匹配入口、
+     * 不发起任何外部请求，但应用照常启动。仓库内不存在真实密钥。
+     */
+    @Provides
+    @Singleton
+    fun provideMetadataHttpClient(): MetadataHttpClient = OkHttpMetadataHttpClient()
+
+    @Provides
+    @Singleton
+    fun provideMetadataRemoteConfig(): MetadataRemoteConfig = MetadataRemoteConfig(
+        tmdbApiKey = BuildConfig.TMDB_API_KEY,
+        mdbListApiKey = BuildConfig.MDBLIST_API_KEY,
+    )
+
+    /**
      * 弹幕磁盘缓存：cacheDir/danmaku，文件名是条目键的 SHA-256，带 TTL。
      * 只做已解析载荷的持久化，不缓存任何凭据或原始响应头。
      */
@@ -396,6 +417,20 @@ object AppModule {
         rootDir = File(context.filesDir, "downloads"),
         httpClient = mediaHttpClient.okHttpClient(),
     )
+
+    @Provides
+    @Singleton
+    fun provideMetadataEngine(
+        http: MetadataHttpClient,
+        config: MetadataRemoteConfig,
+    ): MetadataEngine = MetadataEngine.create(config, http)
+
+    /** 手动匹配结果（不建表、不迁移）：SharedPreferences 键值存储。 */
+    @Provides
+    @Singleton
+    fun provideMetadataMatchStore(
+        @ApplicationContext context: Context,
+    ): MetadataMatchStore = com.mediahub.app.metadata.SharedPrefsMetadataMatchStore(context)
 
     @Provides
     @Singleton
