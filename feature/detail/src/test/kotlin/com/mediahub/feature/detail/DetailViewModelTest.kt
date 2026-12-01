@@ -177,13 +177,13 @@ class DetailViewModelTest {
             }
         }
         return DetailViewModel(
-            savedStateHandle,
-            fakeServerStore(),
-            registry,
-            CanonicalSourceResolver(fakeServerStore(), registry, FakeLogger()),
-            FakeLogger(),
-            preferences,
-            progressStore,
+            savedStateHandle = savedStateHandle,
+            serverStore = fakeServerStore(),
+            registry = registry,
+            sourceResolver = CanonicalSourceResolver(fakeServerStore(), registry, FakeLogger()),
+            logger = FakeLogger(),
+            userPreferencesRepository = preferences,
+            progressStore = progressStore,
         )
     }
 
