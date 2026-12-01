@@ -13,11 +13,16 @@ import android.os.Build
 import android.view.WindowManager
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.KeyEvent
 import android.view.ViewGroup
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,10 +34,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -41,10 +51,13 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderColors
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,16 +65,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -74,18 +93,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
 import com.mediahub.model.AudioTrack
 import com.mediahub.model.PlayerVisualPreset
 import com.mediahub.model.SubtitleStyle
 import com.mediahub.model.UserPreferences
+import com.mediahub.model.VideoAspectMode
 import com.mediahub.model.SubtitleTrack
 import com.mediahub.feature.player.gesture.GestureSeekPreview
 import com.mediahub.feature.player.gesture.GestureSpeedPreview
 import com.mediahub.feature.player.gesture.PlayerGestureController
 import com.mediahub.feature.player.gesture.GestureLevelPreview
+import com.mediahub.feature.player.gesture.PlayerChromeInsets
 import com.mediahub.feature.player.gesture.PlayerGestureLayer
+import com.mediahub.feature.player.gesture.PlayerInsetPolicy
 import com.mediahub.feature.player.gesture.PlayerLevelKind
 import com.mediahub.core.ui.effects.PlayerVisualOverlay
 import com.mediahub.core.ui.effects.PlayerVisualMaskConfig
@@ -102,6 +125,10 @@ import com.mediahub.core.ui.effects.FlowGlowClock
 import com.mediahub.core.ui.effects.rememberFlowGlowClock
 import com.mediahub.core.ui.effects.rememberPowerSaveMode
 import com.mediahub.core.ui.effects.rememberReduceMotion
+import com.mediahub.core.ui.theme.mediaHubSemanticColors
+import com.mediahub.feature.player.danmaku.DanmakuCountBadge
+import com.mediahub.feature.player.danmaku.DanmakuOverlay
+import com.mediahub.feature.player.danmaku.DanmakuSheet
 import com.mediahub.player.engine.AudioBandLevels
 import com.mediahub.player.engine.EngineKind
 import com.mediahub.player.engine.SeekMode
@@ -130,12 +157,16 @@ fun PlayerRoute(
     val serverDisplayName by viewModel.serverDisplayName.collectAsStateWithLifecycle()
     val serverIcon by viewModel.serverIcon.collectAsStateWithLifecycle()
     val downloadSpeedBps by viewModel.engine.downloadSpeedBps.collectAsStateWithLifecycle()
+    val cacheReadSpeedBps by viewModel.engine.cacheReadSpeedBps.collectAsStateWithLifecycle()
+    val isReadingFromCache by viewModel.engine.isReadingFromCache.collectAsStateWithLifecycle()
     val diagnostics by viewModel.diagnostics.collectAsStateWithLifecycle()
     val subtitleCues by viewModel.engine.subtitleCues.collectAsStateWithLifecycle()
     val artworkPalette by viewModel.artworkPalette.collectAsStateWithLifecycle()
     val engineKind by viewModel.engineKind.collectAsStateWithLifecycle()
     val subtitleCenter by viewModel.subtitleCenter.collectAsStateWithLifecycle()
+    val danmakuState by viewModel.danmakuState.collectAsStateWithLifecycle()
     val playbackSource by viewModel.playbackSource.collectAsStateWithLifecycle()
+    val videoAspectMode by viewModel.videoAspectMode.collectAsStateWithLifecycle()
     val audioSpectrumBridge = rememberAudioSpectrumBridge(viewModel.engine.audioBands)
 
     // 兜底（系统返回手势/组合销毁）：异步 final flush；正常返回按钮走同步 stopAndFlush（ADR-023）。
@@ -149,6 +180,41 @@ fun PlayerRoute(
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
     val lifecycleStarted = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    val handleMediaAction by rememberUpdatedState<(MediaKeyAction) -> Unit> { action ->
+        when (action) {
+            MediaKeyAction.TOGGLE -> viewModel.engine.togglePlayPause()
+            MediaKeyAction.PLAY -> viewModel.engine.setPlayWhenReady(true)
+            MediaKeyAction.PAUSE -> viewModel.engine.setPlayWhenReady(false)
+        }
+    }
+    val mediaSession = remember(context, viewModel.engine) {
+        ForegroundMediaSessionController(AndroidForegroundMediaSessionPort(context)) { handleMediaAction(it) }
+    }
+    DisposableEffect(mediaSession, lifecycleOwner) {
+        // A stopped window may defer Compose frames. Deactivate synchronously instead of
+        // waiting for currentStateAsState to trigger a recomposition in that window.
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_STOP -> {
+                    val latest = viewModel.engine.uiState.value
+                    mediaSession.update(latest, latest.mediaTitle,
+                        lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
+                            viewModel.resolveState.value is ResolveState.Ready)
+                }
+                Lifecycle.Event.ON_DESTROY -> mediaSession.close()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            mediaSession.close()
+        }
+    }
+    SideEffect {
+        mediaSession.update(engineState, engineState.mediaTitle,
+            lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && resolve is ResolveState.Ready)
+    }
     val powerSaveMode = rememberPowerSaveMode(context)
     val reduceMotion = rememberReduceMotion(context)
     var recordAudioPermissionGranted by remember(context) {
@@ -180,6 +246,9 @@ fun PlayerRoute(
         }
     }
     val sysUiPrefs by viewModel.playerSystemUiPrefs.collectAsStateWithLifecycle()
+    val versionSwitchAvailable by viewModel.versionSwitchAvailable.collectAsStateWithLifecycle()
+    val versions by viewModel.versions.collectAsStateWithLifecycle()
+    val selectedVersionId by viewModel.selectedVersionId.collectAsStateWithLifecycle()
     val sysUiController = remember(activity) { activity?.let { PlayerSystemUiController(it) } }
     LaunchedEffect(sysUiController, sysUiPrefs) {
         val prefs = sysUiPrefs ?: return@LaunchedEffect
@@ -189,10 +258,30 @@ fun PlayerRoute(
         onDispose { sysUiController?.exitPlayback() }
     }
 
+    // 条目 104：播放中保持屏幕常亮；暂停、解析失败或退出播放页时恢复系统锁屏行为。
+    val keepScreenOn = KeepScreenOnPolicy.shouldKeepScreenOn(resolve, state.playWhenReady)
+    DisposableEffect(activity, keepScreenOn) {
+        val window = activity?.window
+        if (keepScreenOn) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            if (keepScreenOn) window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
     var showAudioDialog by remember { mutableStateOf(false) }
     var showSubtitleDialog by remember { mutableStateOf(false) }
+    var showVersionDialog by remember { mutableStateOf(false) }
+    // 版本列表懒加载：打开面板时才向数据源要详情，避免拖慢起播。
+    LaunchedEffect(showVersionDialog) {
+        if (showVersionDialog) viewModel.loadVersions()
+    }
     var showVisualEffectsSettings by remember { mutableStateOf(false) }
     var showInfoPanel by remember { mutableStateOf(false) }
+    var showDanmakuPanel by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     // 字幕中心（P2 切片一）：SAF 导入入口（真实 ACTION_OPEN_DOCUMENT）。
@@ -263,6 +352,29 @@ fun PlayerRoute(
     val scrubPreview by gestureController.scrubPreview.collectAsStateWithLifecycle()
     val speedPreview by gestureController.speedPreview.collectAsStateWithLifecycle()
     val levelPreview by gestureController.levelPreview.collectAsStateWithLifecycle()
+    // 缺陷 33：双指缩放倍率（只作用于视频/字幕层，不影响手势与控制层）。
+    val zoom by gestureController.zoom.collectAsStateWithLifecycle()
+
+    // 缺陷 32：控制层安全区。沉浸式隐藏状态栏后 statusBars 可能为 0，
+    // 但刘海/挖孔仍然存在，必须与 displayCutout 取最大值。
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val statusBarPadding = WindowInsets.statusBars.asPaddingValues()
+    val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
+    val navigationBarPadding = WindowInsets.navigationBars.asPaddingValues()
+    val systemGesturePadding = WindowInsets.systemGestures.asPaddingValues()
+    val chromeInsets = PlayerInsetPolicy.resolve(
+        statusBarTopDp = statusBarPadding.calculateTopPadding().value,
+        cutoutTopDp = cutoutPadding.calculateTopPadding().value,
+        cutoutLeftDp = cutoutPadding.calculateLeftPadding(layoutDirection).value,
+        cutoutRightDp = cutoutPadding.calculateRightPadding(layoutDirection).value,
+        navigationBarBottomDp = navigationBarPadding.calculateBottomPadding().value,
+        systemGestureBottomDp = systemGesturePadding.calculateBottomPadding().value,
+    )
+    // 缺陷 41：底部系统手势区（上滑返回桌面）必须让给系统。
+    val bottomSystemInsetPx = with(density) {
+        systemGesturePadding.calculateBottomPadding().toPx()
+    }
     var forceVisualFallback by remember(viewModel) {
         mutableStateOf(Build.VERSION.SDK_INT < RendererBackendSelector.RUNTIME_SHADER_MIN_API)
     }
@@ -361,29 +473,96 @@ fun PlayerRoute(
         exitPlayer()
     }
 
+    // 审计 #46：电影/末集/无连播播完后自动退出；宽限期由 ViewModel 计时，这里收到信号即走同一条退出路径。
+    LaunchedEffect(viewModel) {
+        viewModel.completionExit.collect { exitPlayer() }
+    }
+
     PlayerVisualTheme(palette = visualState.chromePalette) {
-        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        // 视频渲染 Surface（Media3/mpv 统一走 attachSurface）
-        AndroidView(
-            factory = { context ->
-                SurfaceView(context).apply {
-                    holder.addCallback(object : SurfaceHolder.Callback {
-                        override fun surfaceCreated(holder: SurfaceHolder) {
-                            viewModel.engine.attachSurface(holder.surface)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                // Directly focused keys share the same commands as the system media session.
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) {
+                        false
+                    } else {
+                        val action = MediaKeyMapper.actionFor(event.nativeKeyEvent.keyCode)
+                        if (action == null) {
+                            false
+                        } else {
+                            if (event.nativeKeyEvent.repeatCount == 0) handleMediaAction(action)
+                            true
                         }
-                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
-                        override fun surfaceDestroyed(holder: SurfaceHolder) {
-                            viewModel.engine.attachSurface(null)
+                    }
+                },
+        ) {
+        // 视频渲染 Surface（Media3/mpv 统一走 attachSurface）+ 字幕 overlay。
+        // 条目 9/137：按视频真实宽高比布局，首帧不拉伸；字幕层与视频同尺寸，
+        // Media3 的「视高比例」字号才与 mpv 的 720p 基准一致。
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .clipToBounds(),
+        ) {
+            val contentSize = VideoContentSizing.size(
+                mode = videoAspectMode,
+                containerWidth = maxWidth.value,
+                containerHeight = maxHeight.value,
+                videoWidth = state.videoWidth,
+                videoHeight = state.videoHeight,
+            )
+            val frameModifier = if (videoAspectMode == VideoAspectMode.CROP) {
+                Modifier.requiredSize(contentSize.width.dp, contentSize.height.dp)
+            } else {
+                Modifier.size(contentSize.width.dp, contentSize.height.dp)
+            }
+            Box(modifier = Modifier.align(Alignment.Center).then(frameModifier)) {
+                AndroidView(
+                    factory = { context ->
+                        SurfaceView(context).apply {
+                            holder.addCallback(object : SurfaceHolder.Callback {
+                                override fun surfaceCreated(holder: SurfaceHolder) {
+                                    viewModel.engine.attachSurface(holder.surface)
+                                }
+
+                                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+                                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                                    viewModel.engine.attachSurface(null)
+                                }
+                            })
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
                         }
-                    })
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
-                }
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
+                    },
+                    update = { view ->
+                        // 缺陷 33：缩放直接作用在 SurfaceView 上（graphicsLayer 无法变换独立 Surface）。
+                        view.scaleX = zoom
+                        view.scaleY = zoom
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                // 字幕 overlay（Media3 独立 SubtitleView；mpv 内部 libass 渲染，subtitleCues=null 时不显示）
+                AndroidView(
+                    factory = { context ->
+                        SubtitleView(context).apply {
+                            applySubtitleStyle(this, preferences)
+                        }
+                    },
+                    update = { view ->
+                        applySubtitleStyle(view, preferences)
+                        view.setCues(subtitleCues?.cues)
+                        view.scaleX = zoom
+                        view.scaleY = zoom
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
 
         // 只画左右窄边与底部 controls chrome；中心视频和字幕安全区没有 shader 像素。
         PlayerVisualOverlay(
@@ -403,19 +582,19 @@ fun PlayerRoute(
             onBackendChanged = reportVisualBackend,
         )
 
-        // 字幕 overlay（Media3 独立 SubtitleView；mpv 内部 libass 渲染，subtitleCues=null 时不显示）
-        AndroidView(
-            factory = { context ->
-                SubtitleView(context).apply {
-                    applySubtitleStyle(this, preferences)
-                }
-            },
-            update = { view ->
-                applySubtitleStyle(view, preferences)
-                view.setCues(subtitleCues?.cues)
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
+        // 弹幕层（条目 12/74/96/125）：视频之上、OSD 与手势层之下；字幕已随视频容器一起缩放渲染。
+        // 布局引擎在画面内预留顶部 18% 与底部 30%，因此不会遮挡标题/字幕/控制层。
+        if (danmakuState.enabled && danmakuState.comments.isNotEmpty()) {
+            val danmakuPosition by rememberUpdatedState(state.positionMs)
+            DanmakuOverlay(
+                comments = danmakuState.comments,
+                positionMs = { danmakuPosition },
+                playing = state.isPlaying,
+                opacity = danmakuState.opacity,
+                strokeWidthDp = danmakuState.strokeWidthDp,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         // 手势层（U3-B）：单击 Overlay / 双击矩阵 / 水平 scrub / 双击按住快退 / 长按倍速
         PlayerGestureLayer(
@@ -426,6 +605,7 @@ fun PlayerRoute(
                 if (b >= 0f) b else readSystemBrightness(context)
             },
             onVolume = { readVolumeFraction() },
+            bottomSystemInsetPx = bottomSystemInsetPx,
         )
 
         // 手势预览指示（U3-B）：scrub / 连续快退 / 长按倍速
@@ -488,14 +668,24 @@ fun PlayerRoute(
                         serverDisplayName = serverDisplayName,
                         serverIcon = serverIcon,
                         downloadSpeedBps = downloadSpeedBps,
+                        cacheReadSpeedBps = cacheReadSpeedBps,
+                        isReadingFromCache = isReadingFromCache,
                         batteryLevel = batteryLevel,
                         diagnostics = diagnostics,
+                        showDiagnostics = PlayerDiagnosticsVisibility.shouldShow(
+                            showPlayerInfoOverlay = preferences.showPlayerInfoOverlay,
+                            hasDiagnostics = diagnostics?.engine != null,
+                        ),
                         visualRequest = visualState.renderRequest,
                         visualSpectrum = spectrumProvider,
                         visualClock = sharedVisualClock,
                         forceVisualFallback = forceVisualFallback,
                         onVisualBackendChanged = reportVisualBackend,
                         subtitleSelected = engineState.selectedSubtitle != null || subtitleCenter.selectedExternalId != null,
+                        danmakuCount = danmakuState.count,
+                        zoom = zoom,
+                        chromeInsets = chromeInsets,
+                        onResetZoom = gestureController::resetZoom,
                         onBack = exitPlayer,
                         onTogglePlayPause = viewModel.engine::togglePlayPause,
                         onSeek = { viewModel.engine.seekTo(it) },
@@ -503,18 +693,22 @@ fun PlayerRoute(
                             val next = SPEEDS[(SPEEDS.indexOf(state.speed) + 1).let { if (it >= SPEEDS.size) 0 else it }]
                             viewModel.engine.setSpeed(next)
                         },
+                        videoAspectMode = videoAspectMode,
+                        onCycleAspectMode = viewModel::cycleVideoAspectMode,
                         onShowVisualEffects = { showVisualEffectsSettings = true },
                         onShowInfo = { showInfoPanel = true },
                         onShowAudio = { showAudioDialog = true },
                         onShowSubtitle = { showSubtitleDialog = true },
+                        onShowDanmaku = { showDanmakuPanel = true },
+                        onShowVersion = { showVersionDialog = true },
+                        versionSwitchingEnabled = versionSwitchAvailable,
                     )
                 }
 
                 // 有画面但无音频输出 → 显式提示，不再"安静地没有声音"（Phase 1B-2.4）。
-                // 判据用 Media3 audioFormat（真实输出信号），不用 isTrackSupported
-                // （DTS-HD 等轨道标不支持，但设备解码器（如 c2.qti.dts.decoder）实际可解）。
-                val audioUnsupported = engineState.audioTracks.isNotEmpty() &&
-                    engineState.audioFormatMime == null && !engineState.isBuffering
+                // Only confirmed output failures warn. Missing metadata is UNKNOWN,
+                // and an encoded AC3 input alone says nothing about decoded PCM output.
+                val audioUnsupported = engineState.shouldWarnAboutAudioOutput()
                 // 播放期错误（Source error 等）：resolve 已成功但引擎报错，显式展示（Phase 1B-2.4）
                 state.error?.let { e ->
                     Text(
@@ -539,7 +733,7 @@ fun PlayerRoute(
                         } else {
                             stringResource(R.string.player_audio_unsupported)
                         },
-                        color = Color.Yellow,
+                        color = MaterialTheme.mediaHubSemanticColors.warning,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -664,33 +858,65 @@ fun PlayerRoute(
     }
 
     if (showAudioDialog) {
+        val selectionSnapshot = engineState
+        val selectionKind = engineKind
         PlayerVisualTheme(palette = visualState.chromePalette) {
             AudioTrackSheet(
-                tracks = engineState.audioTracks,
+                tracks = selectionSnapshot.audioTracks,
                 onDismiss = { showAudioDialog = false },
                 onSelect = { track: AudioTrack ->
-                    viewModel.engine.selectAudioTrack(TrackSelection(track.index, 0))
+                    viewModel.onAudioTrackSelected(track)
                     showAudioDialog = false
                 },
             )
         }
     }
     if (showSubtitleDialog) {
+        val selectionSnapshot = engineState
         PlayerVisualTheme(palette = visualState.chromePalette) {
             SubtitleSheet(
-                tracks = engineState.subtitleTracks,
+                tracks = selectionSnapshot.subtitleTracks,
                 style = preferences.subtitleStyle,
                 subtitleCenter = subtitleCenter,
                 externalLoadSupported = viewModel.engine.subtitleCapabilities.externalLoad,
                 offsetSupported = viewModel.engine.subtitleCapabilities.offsetAdjust,
                 onDismiss = { showSubtitleDialog = false },
                 onSelect = { track: SubtitleTrack? ->
-                    viewModel.onEmbeddedSubtitleSelected(track?.let { TrackSelection(it.index, 0) })
+                    viewModel.onSubtitleTrackSelected(track)
                 },
                 onStyleChange = { newStyle -> viewModel.updateSubtitleStyle { newStyle } },
                 onSelectExternal = viewModel::selectExternalSubtitle,
                 onImportClick = { subtitleImportLauncher.launch(arrayOf("text/*", "application/x-subrip")) },
                 onOffsetChange = viewModel::setSubtitleOffset,
+            )
+        }
+    }
+    if (showDanmakuPanel) {
+        PlayerVisualTheme(palette = visualState.chromePalette) {
+            DanmakuSheet(
+                state = danmakuState,
+                onEnabledChange = viewModel::setDanmakuEnabled,
+                onOnlineEnabledChange = viewModel::setDanmakuOnlineEnabled,
+                onOpacityChange = viewModel::setDanmakuOpacity,
+                onStrokeWidthChange = viewModel::setDanmakuStrokeWidth,
+                onSearch = viewModel::searchDanmaku,
+                onEpisodeSelected = viewModel::selectDanmakuEpisode,
+                onSend = viewModel::sendDanmaku,
+                onRefresh = viewModel::refreshDanmaku,
+                onDismiss = { showDanmakuPanel = false },
+            )
+        }
+    }
+    if (showVersionDialog) {
+        PlayerVisualTheme(palette = visualState.chromePalette) {
+            VersionSheet(
+                versions = versions,
+                selectedId = selectedVersionId,
+                onDismiss = { showVersionDialog = false },
+                onSelect = { versionId ->
+                    showVersionDialog = false
+                    viewModel.switchVersion(versionId)
+                },
             )
         }
     }
@@ -732,7 +958,7 @@ private fun applySubtitleStyle(subtitleView: androidx.media3.ui.SubtitleView?, p
     subtitleView.setApplyEmbeddedStyles(style.applyEmbeddedStyles)
 }
 
-private const val BASE_SUBTITLE_FRACTION = 0.0533f
+private val BASE_SUBTITLE_FRACTION = SubtitleStyle.BASE_FONT_FRACTION_OF_VIDEO_HEIGHT
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -742,22 +968,34 @@ private fun PlayerControls(
     serverDisplayName: String?,
     serverIcon: String?,
     downloadSpeedBps: Long,
+    cacheReadSpeedBps: Long,
+    isReadingFromCache: Boolean,
     batteryLevel: Int?,
     diagnostics: PlaybackDiagnosticsState?,
+    showDiagnostics: Boolean,
     visualRequest: PlayerVisualRenderRequest,
     visualSpectrum: SpectrumProvider,
     visualClock: FlowGlowClock,
     forceVisualFallback: Boolean,
     onVisualBackendChanged: (RendererBackend) -> Unit,
     subtitleSelected: Boolean,
+    danmakuCount: Int,
+    zoom: Float = 1f,
+    chromeInsets: PlayerChromeInsets = PlayerChromeInsets(0f, 0f, 0f, 0f),
+    onResetZoom: () -> Unit = {},
     onBack: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
     onCycleSpeed: () -> Unit,
+    videoAspectMode: VideoAspectMode,
+    onCycleAspectMode: () -> Unit,
     onShowVisualEffects: () -> Unit,
     onShowInfo: () -> Unit,
     onShowAudio: () -> Unit,
     onShowSubtitle: () -> Unit,
+    onShowDanmaku: () -> Unit,
+    onShowVersion: () -> Unit = {},
+    versionSwitchingEnabled: Boolean = false,
 ) {
     val seekBarColors = SliderDefaults.colors(
         thumbColor = MaterialTheme.colorScheme.primary,
@@ -771,6 +1009,21 @@ private fun PlayerControls(
         disabledInactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
         disabledInactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
     )
+    val showBufferingIndicator by produceState(
+        initialValue = false,
+        state.isBuffering,
+        isReadingFromCache,
+    ) {
+        value = false
+        if (state.isBuffering) {
+            delay(BufferingIndicatorPolicy.GRACE_MS)
+            value = BufferingIndicatorPolicy.shouldShow(
+                isBuffering = state.isBuffering,
+                isReadingFromCache = isReadingFromCache,
+                bufferingAgeMs = BufferingIndicatorPolicy.GRACE_MS,
+            )
+        }
+    }
     BoxWithConstraints(modifier = modifier.testTag(PlayerVisualTestTags.PLAYER_CONTROLS)) {
         // Use the full player height, not the tall controls content, to protect subtitle pixels.
         val maxAmbientHeight = maxHeight * (1f - PlayerVisualMaskConfig().bottomStart)
@@ -779,7 +1032,11 @@ private fun PlayerControls(
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
-                .statusBarsPadding()
+                .padding(
+                    start = chromeInsets.leftDp.dp,
+                    top = chromeInsets.topDp.dp,
+                    end = chromeInsets.rightDp.dp,
+                )
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -804,6 +1061,12 @@ private fun PlayerControls(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
             ) {
+                // 条目 101：控制层上的弹幕数量徽标，点击进入弹幕面板。
+                DanmakuCountBadge(
+                    count = danmakuCount,
+                    onClick = onShowDanmaku,
+                    modifier = Modifier.padding(top = 4.dp, end = 4.dp),
+                )
                 PlayerVisualEffectsEntry(onClick = onShowVisualEffects)
                 TextButton(onClick = onShowInfo) {
                     Text(stringResource(R.string.player_info_entry), color = MaterialTheme.colorScheme.primary)
@@ -813,6 +1076,11 @@ private fun PlayerControls(
                 }
                 TextButton(onClick = onShowSubtitle) {
                     Text(stringResource(R.string.player_subtitles), color = MaterialTheme.colorScheme.primary)
+                }
+                if (versionSwitchingEnabled) {
+                    TextButton(onClick = onShowVersion) {
+                        Text(stringResource(R.string.player_versions), color = MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
             if (serverDisplayName != null) {
@@ -836,9 +1104,11 @@ private fun PlayerControls(
                     )
                 }
             }
-            // 播放诊断（U4-E）：引擎/协议/首包/缓冲
-            if (diagnostics != null && diagnostics!!.engine != null) {
-                val d = diagnostics!!
+            // 播放诊断（U4-E）：引擎/协议/首包/缓冲。
+            // 审计 P5：默认隐藏，只有设置里打开「播放器显示媒体信息浮层」才出现。
+            val diagnosticsState = diagnostics
+            if (showDiagnostics && diagnosticsState != null && diagnosticsState.engine != null) {
+                val d = diagnosticsState
                 val diagParts = buildList {
                     d.engine?.let { add(it) }
                     d.mediaProtocol?.let { add(it) }
@@ -894,7 +1164,11 @@ private fun PlayerControls(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .navigationBarsPadding()
+                        .padding(
+                            start = chromeInsets.leftDp.dp,
+                            bottom = chromeInsets.bottomDp.dp,
+                            end = chromeInsets.rightDp.dp,
+                        )
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
                     Row(
@@ -903,7 +1177,7 @@ private fun PlayerControls(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = formatSpeed(downloadSpeedBps),
+                            text = formatSpeed(downloadSpeedBps, cacheReadSpeedBps),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -915,30 +1189,15 @@ private fun PlayerControls(
                             )
                         }
                     }
-                    if (state.durationMs > 0) {
-                        // 进度条 preview→commit（U3-B）：拖动只更新本地预览值，松手才真正 seek
-                        var sliderScrubValue by remember { mutableStateOf<Float?>(null) }
-                        Slider(
-                            value = sliderScrubValue
-                                ?: state.positionMs.toFloat().coerceIn(0f, state.durationMs.toFloat()),
-                            onValueChange = { sliderScrubValue = it },
-                            onValueChangeFinished = {
-                                sliderScrubValue?.let { onSeek(it.roundToLong()) }
-                                sliderScrubValue = null
-                            },
-                            valueRange = 0f..state.durationMs.toFloat(),
-                            colors = seekBarColors,
-                        )
-                    } else {
-                        // 时长未知（无临时时长且 Media3 timeline 未就绪）：禁用进度条，绝不拿 1ms 画满条
-                        Slider(
-                            value = 0f,
-                            onValueChange = {},
-                            valueRange = 0f..1f,
-                            enabled = false,
-                            colors = seekBarColors,
-                        )
-                    }
+                    // SEEK-A：进度条已抽成生产组件 PlayerSeekBar（本文件下方定义）。
+                    // 抽取的唯一目的是让「拖动 → 提交」契约能被**真实组件**测试验证，
+                    // 而不是在测试里复制一份 Slider 只验证框架行为（PR #53 的教训）。
+                    PlayerSeekBar(
+                        positionMs = state.positionMs,
+                        durationMs = state.durationMs,
+                        onSeek = onSeek,
+                        colors = seekBarColors,
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -961,25 +1220,53 @@ private fun PlayerControls(
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (state.isBuffering) {
+                            if (showBufferingIndicator) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.padding(end = 12.dp),
                                     color = MaterialTheme.colorScheme.primary,
                                     strokeWidth = 2.dp,
                                 )
                             }
-                            IconButton(onClick = onTogglePlayPause) {
+                            // G3：图标必须跟随「播放意图」而不是「实际是否在出帧」。
+                            // 缓冲/音频焦点被抑制时 isPlaying=false 但用户并未暂停；
+                            // 若按 isPlaying 显示，图标会闪成「播放」，用户点它反而变成继续播放。
+                            val showPauseIcon = state.playWhenReady && !state.isEnded
+                            FilledIconButton(
+                                onClick = onTogglePlayPause,
+                                modifier = Modifier.size(48.dp),
+                                shape = CircleShape,
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
+                            ) {
                                 Icon(
-                                    if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    if (showPauseIcon) Icons.Default.Pause else Icons.Default.PlayArrow,
                                     contentDescription = stringResource(
-                                        if (state.isPlaying) R.string.player_pause else R.string.player_play,
+                                        if (showPauseIcon) R.string.player_pause else R.string.player_play,
                                     ),
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(26.dp),
                                 )
                             }
                             TextButton(onClick = onCycleSpeed) {
                                 Text(
                                     stringResource(R.string.player_playback_speed, state.speed),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            // 缺陷 33：缩放后提供显式的"还原画面"入口。
+                            if (zoom > 1.001f) {
+                                TextButton(onClick = onResetZoom) {
+                                    Text(
+                                        stringResource(R.string.player_zoom_reset),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                            // 条目 9：画面比例循环切换，并按内容记忆。
+                            TextButton(onClick = onCycleAspectMode) {
+                                Text(
+                                    stringResource(videoAspectMode.labelRes()),
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -995,6 +1282,57 @@ private fun PlayerControls(
  * 手势 seek 预览指示（scrub / 连续快退共用，U3-B）：
  * 居中显示 delta（带符号）与目标时间，松手后消失。
  */
+/**
+ * 播放进度条（SEEK-A 抽取的**生产组件**）。
+ *
+ * 为什么单独存在：Compose 的 `Slider` 在 uiautomator 里不是 `android.widget.SeekBar`，
+ * 用 adb 定位不到，所以 Seek 长期处于 `NOT_RUN`。而「在测试里复制一份 Slider」
+ * 只能验证 Compose 框架行为 —— PR #53 的 4 个测试正是如此：把生产 `onValueChange`
+ * 改成「变更即提交」后它们仍然 4/0 全绿（变异存活）。把进度条抽成可独立组合的
+ * **生产**组件后，测试可以直接组合它并断言「拖动期间 0 次提交、松手恰好 1 次提交」。
+ *
+ * 契约（由 `PlayerSeekBarContractTest` 固定，并做 MUT-1/MUT-2 变异验证）：
+ * 1. 拖动中（onValueChange）**只更新本地预览**，绝不调用 [onSeek]；
+ * 2. 松手（onValueChangeFinished）**恰好一次**调用 [onSeek]，目标 = 最后一次预览值；
+ * 3. [durationMs] <= 0 时禁用且不可提交（绝不拿 1ms 画满条、绝不伪造可 Seek）。
+ *
+ * 行为与原内联实现逐字节等价（同一 Slider 参数、同一 preview→commit 顺序）。
+ */
+@Composable
+internal fun PlayerSeekBar(
+    positionMs: Long,
+    durationMs: Long,
+    onSeek: (Long) -> Unit,
+    colors: SliderColors,
+    modifier: Modifier = Modifier,
+) {
+    if (durationMs > 0) {
+        var sliderScrubValue by remember { mutableStateOf<Float?>(null) }
+        Slider(
+            modifier = modifier.testTag(PlayerVisualTestTags.PLAYER_PROGRESS),
+            value = sliderScrubValue
+                ?: positionMs.toFloat().coerceIn(0f, durationMs.toFloat()),
+            onValueChange = { sliderScrubValue = it },
+            onValueChangeFinished = {
+                sliderScrubValue?.let { onSeek(it.roundToLong()) }
+                sliderScrubValue = null
+            },
+            valueRange = 0f..durationMs.toFloat(),
+            colors = colors,
+        )
+    } else {
+        // 时长未知（无临时时长且 Media3 timeline 未就绪）：禁用进度条，绝不拿 1ms 画满条
+        Slider(
+            modifier = modifier.testTag(PlayerVisualTestTags.PLAYER_PROGRESS),
+            value = 0f,
+            onValueChange = {},
+            valueRange = 0f..1f,
+            enabled = false,
+            colors = colors,
+        )
+    }
+}
+
 @Composable
 private fun GestureSeekIndicator(preview: GestureSeekPreview, modifier: Modifier = Modifier) {
     val sign = if (preview.deltaMs >= 0) "+" else "-"
@@ -1089,14 +1427,28 @@ private fun formatTime(ms: Long): String {
 }
 
 @Composable
-private fun formatSpeed(bytesPerSecond: Long): String {
-    if (bytesPerSecond <= 0) return stringResource(R.string.player_download_speed_unknown)
+private fun formatSpeed(bytesPerSecond: Long, cacheReadBps: Long = 0L): String {
+    if (bytesPerSecond <= 0) {
+        // 条目 19：缓存命中 seek 时网络速度为 0，但内容来自本地缓存，不应显示「未知」。
+        return if (cacheReadBps > 0) {
+            stringResource(R.string.player_download_speed_cache)
+        } else {
+            stringResource(R.string.player_download_speed_unknown)
+        }
+    }
     val kb = bytesPerSecond / 1024.0
     return if (kb < 1024) {
         stringResource(R.string.player_download_speed_kb, kb)
     } else {
         stringResource(R.string.player_download_speed_mb, kb / 1024.0)
     }
+}
+
+private fun VideoAspectMode.labelRes(): Int = when (this) {
+    VideoAspectMode.FIT -> R.string.player_aspect_fit
+    VideoAspectMode.CROP -> R.string.player_aspect_crop
+    VideoAspectMode.RATIO_16_9 -> R.string.player_aspect_16_9
+    VideoAspectMode.RATIO_4_3 -> R.string.player_aspect_4_3
 }
 
 private fun readBatteryLevel(context: Context): Int? {

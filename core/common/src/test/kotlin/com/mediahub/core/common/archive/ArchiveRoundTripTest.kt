@@ -320,6 +320,28 @@ class ArchiveRoundTripTest {
         assertEquals(ArchiveError.SECRETS_NOT_ALLOWED, ArchiveReader.tryRead(craft(payload), passphrase).second)
     }
 
+    @Test
+    fun readingRefusesActualSecretsEvenWhenTheCapabilityFlagIsFalse() {
+        val hidden = envelope(sources = listOf(record("local-1", "Fixture").copy(
+            secrets = buildJsonObject { put("opaque", "fixture-only") },
+        )))
+        assertFalse(hidden.capabilities.canSendSecrets)
+        val archive = craft(SourceSyncCodec.encode(hidden))
+        assertEquals(ArchiveError.SECRETS_NOT_ALLOWED, ArchiveReader.tryRead(archive, passphrase).second)
+    }
+
+    @Test fun invalidUtf8HeaderIsAHeaderErrorBeforePassphraseValidation() {
+        val header = ArchiveHeaderCodec.serialize(ArchiveHeader(
+            saltBase64 = Base64.getEncoder().encodeToString(ByteArray(ArchiveKdf.SALT_SIZE)),
+            nonceBase64 = Base64.getEncoder().encodeToString(ByteArray(ArchiveHeader.NONCE_SIZE)),
+        ))
+        val offset = header.toString(Charsets.UTF_8).indexOf(ArchiveKdf.PBKDF2_SHA256_NAME)
+        assertTrue(offset >= 0)
+        header[offset] = 0xff.toByte()
+        val archive = ArchiveWriter.buildPrefix(header) + ByteArray(1 + ArchiveHeader.TAG_SIZE)
+        assertEquals(ArchiveError.CORRUPT_HEADER, ArchiveReader.tryRead(archive, null).second)
+    }
+
     // ------------------------------------------------------------------ 口令
 
     @Test

@@ -7,6 +7,8 @@ import com.mediahub.core.logging.Logger
 import com.mediahub.core.network.PlaybackError
 import com.mediahub.model.PlaybackEngineMode
 import com.mediahub.model.PlaybackProgress
+import com.mediahub.model.PlaybackSource
+import com.mediahub.player.compatibility.DevicePlaybackAssessment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
@@ -50,6 +52,14 @@ class SwitchablePlaybackEngine(
     private val logger: Logger,
     /** 无声判据宽限期（ms）：音轨就绪后等待 audioFormatMime 出现的时间。 */
     private val audioSilentGraceMs: Long = 2_000L,
+    /**
+     * 设备能力评估（ADR-042）：把"设备能不能解这个流"作为**可执行的选路证据**。
+     *
+     * 实现必须是同步、无 I/O 的（只读设备能力缓存快照）——本回调在 play() 的同步路径上
+     * 调用，不得引入网络或磁盘访问；抛出的任何异常等价于 UNKNOWN，绝不阻断播放。
+     */
+    private val deviceAssessmentProvider: (PlaybackSource) -> DevicePlaybackAssessment =
+        { DevicePlaybackAssessment.UNKNOWN },
 ) : PlaybackEnginePort {
 
     private val _engineKind = MutableStateFlow(EngineKind.MEDIA3)
@@ -69,14 +79,20 @@ class SwitchablePlaybackEngine(
     )
     override val progress: SharedFlow<PlaybackProgress> = _progress.asSharedFlow()
 
-    private val _events = Channel<PlaybackEvent>(Channel.UNLIMITED)
-    override val events: Flow<PlaybackEvent> = _events.receiveAsFlow()
+    private val _events = Channel<PlaybackEventMessage>(Channel.UNLIMITED)
+    override val events: Flow<PlaybackEventMessage> = _events.receiveAsFlow()
 
     private val _subtitleCues = MutableStateFlow<CueGroup?>(null)
     override val subtitleCues: StateFlow<CueGroup?> = _subtitleCues.asStateFlow()
 
     private val _downloadSpeedBps = MutableStateFlow(0L)
     override val downloadSpeedBps: StateFlow<Long> = _downloadSpeedBps.asStateFlow()
+
+    private val _cacheReadSpeedBps = MutableStateFlow(0L)
+    override val cacheReadSpeedBps: StateFlow<Long> = _cacheReadSpeedBps.asStateFlow()
+
+    private val _isReadingFromCache = MutableStateFlow(false)
+    override val isReadingFromCache: StateFlow<Boolean> = _isReadingFromCache.asStateFlow()
 
     private val _audioBands = MutableStateFlow<AudioBandLevels?>(null)
     override val audioBands: StateFlow<AudioBandLevels?> = _audioBands.asStateFlow()
@@ -92,9 +108,14 @@ class SwitchablePlaybackEngine(
     private var subtitleOperation = 0L
     private var attachedSurface: Surface? = null
     private var fellBackThisSession = false
+    /** 本 session 是否已经为重绑 Surface 尝试过一次（缺陷 47，防止无限重试）。 */
+    private var surfaceRecoveryAttempted = false
     private var released = false
+    private var requestedPlayWhenReady: Boolean? = null // stateLock; retained across replacement gap
     /** UI 的采样需求意图；引擎切换后必须原样重施给新引擎。 */
     private var audioSpectrumEnabled = false
+    private var subtitleStyle = com.mediahub.model.SubtitleStyle()
+    private var subtitleSizeSp = 18
 
     override val kind: EngineKind
         get() = current?.kind ?: EngineKind.MEDIA3
@@ -110,9 +131,11 @@ class SwitchablePlaybackEngine(
             // A pending fallback belongs to the previous session. Cancel it and invalidate its
             // generation before selecting/starting the new engine.
             fallbackJob?.cancel()
+            surfaceRecoveryAttempted = false
             fallbackJob = null
             sessionGeneration += 1
             this.session = session
+            requestedPlayWhenReady = session.startPaused?.not()
             fellBackThisSession = false
             // 新会话不携带上一会话的字幕状态（匹配记忆由 ViewModel 层重放）。
             subtitleOperation++
@@ -123,10 +146,14 @@ class SwitchablePlaybackEngine(
         }
         session.trace?.record(PlaybackStartupTrace.Milestone.ENGINE_SELECTION_STARTED)
         val mode = modeProvider()
+        // ADR-042：设备证据评估为同步纯计算（读缓存快照）。异常 → UNKNOWN，不阻断播放。
+        val deviceAssessment = runCatching { deviceAssessmentProvider(session.source) }
+            .getOrDefault(DevicePlaybackAssessment.UNKNOWN)
         val selection = PlaybackEngineSelector.select(
             source = session.source,
             mode = mode,
             mpvPreferredSignatures = history.mpvPreferredSignatures(),
+            device = deviceAssessment,
         )
         logger.i(LogTag.PLAYER, "引擎选择 kind=${selection.kind} mode=$mode reason=${selection.reason}")
         session.trace?.let { t ->
@@ -134,12 +161,36 @@ class SwitchablePlaybackEngine(
             t.putMetadata("engine", selection.kind.name)
             t.putMetadata("signature", CompatibilitySignature.from(session.source).key)
             t.putMetadata("selectorReason", selection.reason)
+            deviceAssessment.traceMetadata().forEach { (key, value) -> t.putMetadata(key, value) }
         }
         startEngine(selection.kind, session, generation)
     }
 
     override fun togglePlayPause() {
-        current?.togglePlayPause()
+        val engine = synchronized(stateLock) {
+            if (released || session == null) return
+            val active = current
+            if (active == null) {
+                val play = !(requestedPlayWhenReady ?: _uiState.value.playWhenReady)
+                requestedPlayWhenReady = play
+                _uiState.value = _uiState.value.copy(playWhenReady = play)
+            } else requestedPlayWhenReady = null
+            active
+        }
+        engine?.togglePlayPause()
+        synchronized(stateLock) {
+            if (!released && current === engine && engine != null) requestedPlayWhenReady = engine.uiState.value.playWhenReady
+        }
+    }
+
+    override fun setPlayWhenReady(play: Boolean) {
+        val engine = synchronized(stateLock) {
+            if (released || session == null) return
+            requestedPlayWhenReady = play
+            _uiState.value = _uiState.value.copy(playWhenReady = play)
+            current
+        }
+        engine?.setPlayWhenReady(play)
     }
 
     override fun seekTo(positionMs: Long, mode: SeekMode) {
@@ -151,11 +202,34 @@ class SwitchablePlaybackEngine(
     }
 
     override fun selectAudioTrack(selection: TrackSelection?) {
-        current?.selectAudioTrack(selection)
+        val engine = synchronized(stateLock) { if (released) return; current } ?: return
+        if (!engine.isTrackSelectionCurrent(selection)) return
+        if (synchronized(stateLock) { !released && current === engine }) engine.selectAudioTrack(selection)
+    }
+
+    override fun isTrackSelectionCurrent(selection: TrackSelection?): Boolean {
+        val engine = synchronized(stateLock) { if (released) return false; current }
+        // Off is valid during a replacement gap and must still cancel pending subtitles.
+        if (selection == null) return true
+        return engine?.isTrackSelectionCurrent(selection) == true &&
+            synchronized(stateLock) { !released && current === engine }
+    }
+
+    override fun setSubtitlePresentation(style: com.mediahub.model.SubtitleStyle, sizeSp: Int) {
+        val engine = synchronized(stateLock) {
+            if (released) return
+            subtitleStyle = style
+            subtitleSizeSp = sizeSp
+            current
+        }
+        engine?.setSubtitlePresentation(style, sizeSp)
     }
 
     override fun selectSubtitleTrack(selection: TrackSelection?) {
+        val expected = synchronized(stateLock) { if (released) return; current }
+        if (selection != null && expected?.isTrackSelectionCurrent(selection) != true) return
         val engine = synchronized(stateLock) {
+            if (released || (selection != null && current !== expected)) return
             subtitleOperation++
             activeExternalSubtitle = null
             current
@@ -327,10 +401,13 @@ class SwitchablePlaybackEngine(
                 launch { engine.events.collect { _events.trySend(it) } }
                 launch { engine.subtitleCues.collect { _subtitleCues.value = it } }
                 launch { engine.downloadSpeedBps.collect { _downloadSpeedBps.value = it } }
+                launch { engine.cacheReadSpeedBps.collect { _cacheReadSpeedBps.value = it } }
+                launch { engine.isReadingFromCache.collect { _isReadingFromCache.value = it } }
             }
             audioForwardJob?.cancel()
             audioForwardJob = null
             engine.setAudioSpectrumEnabled(audioSpectrumEnabled)
+            engine.setSubtitlePresentation(subtitleStyle, subtitleSizeSp)
             if (audioSpectrumEnabled) startAudioBandForwarding(engine)
             if (kind == EngineKind.MEDIA3) {
                 media3WatchJob = scope.launch { watchMedia3Failure(engine) }
@@ -338,7 +415,7 @@ class SwitchablePlaybackEngine(
                 media3WatchJob = null
             }
             attachedSurface?.let { engine.attachSurface(it) }
-            engine.play(session)
+            engine.play(requestedPlayWhenReady?.let { session.copy(startPaused = !it) } ?: session)
         }
         // 降级切换后的字幕会话状态重施（外挂字幕重载/偏移重放）；异步，不阻塞起播。
         started?.let { engine ->
@@ -372,6 +449,11 @@ class SwitchablePlaybackEngine(
                 if (current !== engine || released || fellBackThisSession) return@collect
                 if (modeProvider() != PlaybackEngineMode.AUTO) return@collect
                 val error = state.error ?: return@collect
+                // 缺陷 47：共享纹理/表面创建失败先尝试重绑 Surface（摘除→重挂→原位重播），
+                // 仍失败才降级 mpv；重绑只做一次，避免错误流抖动造成无限循环。
+                if (error.code == PlaybackError.Code.SURFACE_ERROR && trySurfaceRecovery(engine)) {
+                    return@collect
+                }
                 if (error.code in FALLBACK_ERROR_CODES) {
                     fallbackToMpv(engine, "播放错误 ${error.code.name}")
                 }
@@ -399,6 +481,30 @@ class SwitchablePlaybackEngine(
         }
     }
 
+    /**
+     * 摘除并重挂当前 Surface，然后在原位置恢复播放意图（缺陷 47）。
+     * 返回 true 表示已发起恢复；false 表示没有 Surface 或本 session 已尝试过。
+     */
+    private fun trySurfaceRecovery(engine: PlaybackEnginePort): Boolean {
+        val surface = synchronized(stateLock) {
+            if (surfaceRecoveryAttempted || released || current !== engine) return false
+            val s = attachedSurface ?: return false
+            surfaceRecoveryAttempted = true
+            s
+        }
+        val position = engine.uiState.value.positionMs
+        val play = engine.uiState.value.playWhenReady
+        scope.launch {
+            engine.attachSurface(null)
+            delay(SURFACE_REATTACH_DELAY_MS)
+            if (released || current !== engine) return@launch
+            engine.attachSurface(surface)
+            engine.seekTo(position, SeekMode.COMMIT)
+            engine.setPlayWhenReady(play)
+        }
+        return true
+    }
+
     private fun fallbackToMpv(failedEngine: PlaybackEnginePort, reason: String) {
         val fallbackGeneration: Long
         val s: PlaybackSession
@@ -416,6 +522,11 @@ class SwitchablePlaybackEngine(
                 history.recordMedia3Failure(CompatibilitySignature.from(s.source).key)
                 if (!isCurrentSession(s, fallbackGeneration, failedEngine)) return@launch
                 // 保存当前位置（先取 stop() 返回值，兜底 uiState）
+                // G3：**必须在 stop() 之前**读取暂停意图 —— stop() 会把引擎状态重置为
+                // 「已停止」，之后再读就永远是"未在播放"，降级会把暂停的会话重新播起来。
+                val wasPaused = synchronized(stateLock) {
+                    requestedPlayWhenReady?.not() ?: failedEngine.uiState.value.playWhenReady.not()
+                }
                 val position = failedEngine.stop()?.positionMs
                     ?: _uiState.value.positionMs
                 if (!isCurrentSession(s, fallbackGeneration, failedEngine)) {
@@ -440,7 +551,11 @@ class SwitchablePlaybackEngine(
                 )
                 startEngine(
                     EngineKind.MPV,
-                    s.copy(startPositionMs = position.takeIf { it > 0 }),
+                    s.copy(
+                        startPositionMs = position.takeIf { it > 0 },
+                        // G3：把暂停意图带给新引擎；不这么做，暂停中的会话会在降级后被重新起播。
+                        startPaused = wasPaused,
+                    ),
                     fallbackGeneration,
                     expectedSession = s,
                 )
@@ -489,11 +604,17 @@ class SwitchablePlaybackEngine(
         session === expectedSession &&
         (expectedEngine == null || current === expectedEngine)
 
-    private companion object {
-        /** mpv 可能救回的错误类型；网络/鉴权/DRM 不降级（同一网络与凭据救不回）。 */
-        val FALLBACK_ERROR_CODES = setOf(
+    companion object {
+        const val SURFACE_REATTACH_DELAY_MS = 120L
+        /**
+         * mpv 可能救回的错误类型；网络/鉴权/DRM/HTTP 4xx/5xx 不降级——
+         * mpv 走同一网络栈与同一份请求头/凭据，403/404/429/5xx 换内核救不回，
+         * 只会把"权限或地址错误"掩盖成"兼容性失败"。
+         */
+        internal val FALLBACK_ERROR_CODES = setOf(
             PlaybackError.Code.DECODER_ERROR,
             PlaybackError.Code.UNSUPPORTED_CODEC,
+            PlaybackError.Code.SURFACE_ERROR,
             PlaybackError.Code.UNKNOWN,
         )
     }

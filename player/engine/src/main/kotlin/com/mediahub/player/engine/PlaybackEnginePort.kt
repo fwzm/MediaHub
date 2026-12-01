@@ -3,6 +3,7 @@ package com.mediahub.player.engine
 import android.view.Surface
 import androidx.media3.common.text.CueGroup
 import com.mediahub.model.PlaybackProgress
+import com.mediahub.model.SubtitleStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,6 +13,10 @@ import kotlinx.coroutines.flow.asStateFlow
 
 private val UnavailableAudioBands: StateFlow<AudioBandLevels?> =
     MutableStateFlow<AudioBandLevels?>(null).asStateFlow()
+
+private val NoCacheReadSpeed: StateFlow<Long> = MutableStateFlow(0L).asStateFlow()
+
+private val NotReadingFromCache: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
 
 /** 播放内核种类（U2：Media3 快速路径 / mpv 兼容兜底）。 */
 enum class EngineKind { MEDIA3, MPV }
@@ -38,11 +43,20 @@ interface PlaybackEnginePort {
     /** 每秒进度流（进度同步管线消费，见 ADR-017）。 */
     val progress: SharedFlow<PlaybackProgress>
     /** 关键事件流（Pause/Seek/Ended/Stopped）。 */
-    val events: Flow<PlaybackEvent>
+    val events: Flow<PlaybackEventMessage>
     /** 字幕 cues（Media3 引擎发出；mpv 内部渲染，恒发 null）。 */
     val subtitleCues: StateFlow<CueGroup?>
     /** 真实媒体下载速度（B/s，TransferListener 统计；Overlay 展示）。 */
     val downloadSpeedBps: StateFlow<Long>
+    /**
+     * 最近一秒从本地缓存读取的速率（B/s）。条目 19：缓存命中 seek 时网络速度为 0，
+     * UI 用本值区分「缓存读取」而不是网络加载。
+     */
+    val cacheReadSpeedBps: StateFlow<Long>
+        get() = NoCacheReadSpeed
+    /** 当前是否正在从本地缓存读取（缓存命中 seek 期间为 true）。 */
+    val isReadingFromCache: StateFlow<Boolean>
+        get() = NotReadingFromCache
     /**
      * 可选的归一化音频频段。null 表示采样不可用，UI 应使用 baseline 动画；
      * 非 null 的 [AudioBandLevels.ZERO] 表示后端可用但当前静音。
@@ -55,10 +69,19 @@ interface PlaybackEnginePort {
     fun attachSurface(surface: Surface?)
     fun play(session: PlaybackSession)
     fun togglePlayPause()
+    /** Explicit playback intent. Engines with authoritative native state override this fallback. */
+    fun setPlayWhenReady(play: Boolean) {
+        if (uiState.value.playWhenReady != play) togglePlayPause()
+    }
     fun seekTo(positionMs: Long, mode: SeekMode = SeekMode.COMMIT)
     fun setSpeed(speed: Float)
+    /** Snapshot-bound requests must remain owned by the current engine; raw legacy addresses remain compatible. */
+    fun isTrackSelectionCurrent(selection: TrackSelection?): Boolean =
+        selection?.snapshotToken?.let { uiState.value.trackRowMap.matches(it) } ?: true
     fun selectAudioTrack(selection: TrackSelection?)
     fun selectSubtitleTrack(selection: TrackSelection?)
+    /** Native subtitle renderers consume persisted presentation; Media3 uses its SubtitleView. */
+    fun setSubtitlePresentation(style: SubtitleStyle, sizeSp: Int) = Unit
     /**
      * 控制是否需要音频频谱采样。默认关闭；关闭必须立即释放采样资源并把
      * [audioBands] 恢复为 null。不支持采样的引擎（包括 mpv）保持默认 no-op。

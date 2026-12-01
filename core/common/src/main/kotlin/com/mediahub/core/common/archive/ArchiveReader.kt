@@ -23,42 +23,39 @@ import javax.crypto.spec.SecretKeySpec
  * 判定次序就是外部可观察优先级：**框架错误优先于口令错误**——用户拿到「这个文件是更新版本写的」
  * 比拿到「你没输入口令」有用得多（Windows 注释里的原话）。
  *
- * 纯内存 API：不碰文件、不写盘；同一个 reader 可以反复调用（无可变状态）。
+ * 纯内存 API：不碰文件、不写盘；每次结果独立；兼容诊断值按线程隔离。
  */
 object ArchiveReader {
 
-    /** 读头部。结构性失败抛 [ArchiveException]，reason 是真实的结构码（不只是 magic-mismatch）。 */
-    fun readHeader(archive: ByteArray): ArchiveHeader {
-        layoutOf(archive)?.let { return it.header }
-        val reason = lastReason ?: ArchiveError.CORRUPT_HEADER
-        throw ArchiveException(reason, describe(reason))
+    /** Read operations use local results; lastReason is diagnostic only. */
+    fun readHeader(archive: ByteArray): ArchiveHeader = recordOutcome { layoutOf(archive).header }
+
+    fun tryReadHeader(archive: ByteArray): ArchiveHeader? = try {
+        readHeader(archive)
+    } catch (_: ArchiveException) {
+        null
     }
 
-    /** 读头部：成功返回 header，失败返回 null（不区分具体原因，调用方要用原因时走 [tryRead]）。 */
-    fun tryReadHeader(archive: ByteArray): ArchiveHeader? = layoutOf(archive)?.header
-
-    /** 读并解密归档；失败抛 [ArchiveException]，reason 是 [ArchiveError] 里的稳定码。 */
-    fun read(archive: ByteArray, passphrase: String?): SourceSyncEnvelope {
-        val layout = layoutOf(archive)
-            ?: throw ArchiveException(lastReason ?: ArchiveError.CORRUPT_HEADER, describe(lastReason ?: ArchiveError.CORRUPT_HEADER))
-        val envelope = decrypt(layout, archive, passphrase)
-        if (envelope == null) {
-            val reason = lastReason ?: ArchiveError.MALFORMED_PAYLOAD
-            throw ArchiveException(reason, describe(reason))
-        }
-        return envelope
+    fun read(archive: ByteArray, passphrase: String?): SourceSyncEnvelope = recordOutcome {
+        decrypt(layoutOf(archive), archive, passphrase)
     }
 
-    /**
-     * 读并解密归档；失败返回 `(null, 稳定码)`。
-     * 这是测试与 CLI 的主入口：它们需要码，不需要异常。
-     */
-    fun tryRead(archive: ByteArray, passphrase: String?): Pair<SourceSyncEnvelope?, String?> {
-        val layout = layoutOf(archive)
-        if (layout == null) return null to lastReason
-        val envelope = decrypt(layout, archive, passphrase)
-        return envelope to if (envelope == null) lastReason else null
+    fun tryRead(archive: ByteArray, passphrase: String?): Pair<SourceSyncEnvelope?, String?> = try {
+        read(archive, passphrase) to null
+    } catch (error: ArchiveException) {
+        null to error.reason
     }
+
+    private inline fun <T> recordOutcome(block: () -> T): T = try {
+        val value = block()
+        lastReason = null
+        value
+    } catch (error: ArchiveException) {
+        lastReason = error.reason
+        throw error
+    }
+
+    private fun reject(reason: String): Nothing = throw ArchiveException(reason, describe(reason))
 
     /** 把稳定码翻译成面向用户的英文句子；**绝不引用载荷字节、长度或口令**。 */
     fun describe(reason: String): String = when {
@@ -79,27 +76,23 @@ object ArchiveReader {
     /**
      * 只解析字节结构，不做任何解密。判定次序逐条对齐 Windows TryReadLayout。
      *
-     * 成功时 [lastReason] 保持 null；失败时写入具体码并返回 null。
+     * 成功返回局部布局；失败直接携带稳定码抛出，不读写共享诊断状态。
      */
-    private fun layoutOf(archive: ByteArray): Layout? {
-        lastReason = null
+    private fun layoutOf(archive: ByteArray): Layout {
         val magic = ArchiveHeader.CURRENT_MAGIC.toByteArray(Charsets.US_ASCII)
         val headerOffset = magic.size + 4
 
         // ① 长度不足或 magic 不符：空文件也走这一条。
         if (archive.size < magic.size) {
-            lastReason = ArchiveError.MAGIC_MISMATCH
-            return null
+            reject(ArchiveError.MAGIC_MISMATCH)
         }
         if (!archive.copyOfRange(0, magic.size).contentEquals(magic)) {
-            lastReason = ArchiveError.MAGIC_MISMATCH
-            return null
+            reject(ArchiveError.MAGIC_MISMATCH)
         }
 
         // ② 连长度字段都不完整。
         if (archive.size < headerOffset) {
-            lastReason = ArchiveError.CORRUPT_HEADER
-            return null
+            reject(ArchiveError.CORRUPT_HEADER)
         }
 
         // ③ 头部长度字段本身不合理，或声称的长度超出剩余字节。
@@ -107,54 +100,46 @@ object ArchiveReader {
         if (headerLength <= 0 || headerLength > ArchiveHeader.MAX_HEADER_BYTES ||
             headerLength > archive.size - headerOffset
         ) {
-            lastReason = ArchiveError.CORRUPT_HEADER
-            return null
+            reject(ArchiveError.CORRUPT_HEADER)
         }
 
         // ④ 头部 JSON 解析。
         val headerBytes = archive.copyOfRange(headerOffset, headerOffset + headerLength)
         val header = ArchiveHeaderCodec.tryParse(headerBytes)
         if (header == null) {
-            lastReason = ArchiveError.CORRUPT_HEADER
-            return null
+            reject(ArchiveError.CORRUPT_HEADER)
         }
 
         // ⑤ 版本先于 kdf：告诉用户「文件是更新版本写的」比「kdf 不认识」有用。
         if (header.version != ArchiveHeader.CURRENT_VERSION) {
-            lastReason = ArchiveError.unsupportedVersion(header.version)
-            return null
+            reject(ArchiveError.unsupportedVersion(header.version))
         }
 
         // ⑥ kdf 名不认识：不回落默认值。
         if (!ArchiveKdf.tryParse(header.kdf)) {
-            lastReason = ArchiveError.unknownKdf(header.kdf)
-            return null
+            reject(ArchiveError.unknownKdf(header.kdf))
         }
 
         // ⑦ 迭代数低于下限：这是「降迭代数攻击」的入口，读侧必须自己再挡一次。
         if (header.iterations < ArchiveKdf.MIN_ITERATIONS) {
-            lastReason = ArchiveError.INVALID_ITERATIONS
-            return null
+            reject(ArchiveError.INVALID_ITERATIONS)
         }
 
         // ⑧ salt / nonce 的 base64 与长度。
         val salt = decodeBase64(header.saltBase64, ArchiveKdf.SALT_SIZE)
         val nonce = decodeBase64(header.nonceBase64, ArchiveHeader.NONCE_SIZE)
         if (salt == null || nonce == null) {
-            lastReason = ArchiveError.CORRUPT_HEADER
-            return null
+            reject(ArchiveError.CORRUPT_HEADER)
         }
 
         // ⑨ 密文长度。
         val trailer = headerOffset + headerLength
         val cipherLength = archive.size - trailer - ArchiveHeader.TAG_SIZE
         if (cipherLength <= 0) {
-            lastReason = ArchiveError.CORRUPT_CIPHERTEXT
-            return null
+            reject(ArchiveError.CORRUPT_CIPHERTEXT)
         }
         if (cipherLength > ArchiveHeader.MAX_PAYLOAD_BYTES) {
-            lastReason = ArchiveError.PAYLOAD_TOO_LARGE
-            return null
+            reject(ArchiveError.PAYLOAD_TOO_LARGE)
         }
 
         // ⑩ AAD 就是 magic + 长度 + 头部原字节（含顺序与空白），逐字节绑定。
@@ -163,12 +148,11 @@ object ArchiveReader {
 
     // ------------------------------------------------------------------ 解密层
 
-    private fun decrypt(layout: Layout, archive: ByteArray, passphrase: String?): SourceSyncEnvelope? {
+    private fun decrypt(layout: Layout, archive: ByteArray, passphrase: String?): SourceSyncEnvelope {
         // 口令策略在解密之前：非法口令根本不派生密钥（也就不需要 600000 轮的计算）。
         val policy = ArchivePassphrase.tryValidate(passphrase)
         if (policy != null) {
-            lastReason = policy
-            return null
+            reject(policy)
         }
 
         val salt = decodeBase64(layout.header.saltBase64, ArchiveKdf.SALT_SIZE)!!
@@ -187,11 +171,9 @@ object ArchiveReader {
                 plaintext = cipher.doFinal(ciphertextAndTag)
             } catch (error: AEADBadTagException) {
                 // 口令错与文件被篡改在密码学上不可区分，故意同一个码。
-                lastReason = ArchiveError.WRONG_PASSPHRASE_OR_TAMPERED
-                return null
+                reject(ArchiveError.WRONG_PASSPHRASE_OR_TAMPERED)
             } catch (error: GeneralSecurityException) {
-                lastReason = ArchiveError.WRONG_PASSPHRASE_OR_TAMPERED
-                return null
+                reject(ArchiveError.WRONG_PASSPHRASE_OR_TAMPERED)
             }
             return decodePayload(plaintext!!)
         } finally {
@@ -200,7 +182,7 @@ object ArchiveReader {
         }
     }
 
-    private fun decodePayload(plaintext: ByteArray): SourceSyncEnvelope? {
+    private fun decodePayload(plaintext: ByteArray): SourceSyncEnvelope {
         val json = try {
             Charsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
@@ -208,25 +190,21 @@ object ArchiveReader {
                 .decode(ByteBuffer.wrap(plaintext))
                 .toString()
         } catch (error: CharacterCodingException) {
-            lastReason = ArchiveError.MALFORMED_PAYLOAD
-            return null
+            reject(ArchiveError.MALFORMED_PAYLOAD)
         }
 
         val decoded = SourceSyncCodec.tryDecode(json)
         val envelope = when (decoded) {
             is SourceSyncCodec.DecodeResult.Ok -> decoded.envelope
             is SourceSyncCodec.DecodeResult.Failed -> {
-                lastReason = ArchiveError.MALFORMED_PAYLOAD
-                return null
+                reject(ArchiveError.MALFORMED_PAYLOAD)
             }
         }
 
         // 读侧与写侧同一立场：归档声称携带凭据就拒绝，而不是静默剥掉。
-        if (envelope.capabilities.canSendSecrets) {
-            lastReason = ArchiveError.SECRETS_NOT_ALLOWED
-            return null
+        if (envelope.capabilities.canSendSecrets || envelope.hasArchiveCredentialBlocks()) {
+            reject(ArchiveError.SECRETS_NOT_ALLOWED)
         }
-        lastReason = null
         return envelope
     }
 
@@ -239,14 +217,12 @@ object ArchiveReader {
         return if (decoded.size == expectedLength) decoded else null
     }
 
-    /**
-     * 上一次 [tryRead] / [tryReadHeader] 的失败原因。
-     *
-     * Kotlin 没有 out 参数，公开 API 用 [tryRead] 返回 Pair；这个字段只服务于内部 helper 与
-     * 需要「先看原因再决定文案」的调用方。它是**单线程**语义（与 Windows 的 out 参数同义），
-     * 跨线程共享时请只用 [read] / [tryRead] 的返回值。
-     */
-    @Volatile
-    var lastReason: String? = null
-        private set
+    /** Compatibility diagnostic for this thread's last completed operation; never used for results. */
+    private val reasonForThread = ThreadLocal<String?>()
+
+    var lastReason: String?
+        get() = reasonForThread.get()
+        private set(value) {
+            if (value == null) reasonForThread.remove() else reasonForThread.set(value)
+        }
 }

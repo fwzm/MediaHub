@@ -37,6 +37,7 @@
   <ProjectReference Include="..\MediaHub.Providers.WebDav\MediaHub.Providers.WebDav.csproj" />
     <ProjectReference Include="..\MediaHub.Storage\MediaHub.Storage.csproj" />
     <ProjectReference Include="..\MediaHub.Update\MediaHub.Update.csproj" />
+    <ProjectReference Include="..\MediaHub.Sync\MediaHub.Sync.csproj" />
   </ItemGroup>
 
   <ItemGroup>

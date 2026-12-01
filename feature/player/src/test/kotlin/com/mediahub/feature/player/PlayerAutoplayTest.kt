@@ -26,6 +26,8 @@ import com.mediahub.player.engine.InMemoryEnginePreferenceHistory
 import com.mediahub.player.engine.PlaybackEngineCreator
 import com.mediahub.player.engine.PlaybackEnginePort
 import com.mediahub.player.engine.PlaybackEvent
+import com.mediahub.player.engine.PlaybackEventMessage
+import com.mediahub.player.engine.PlaybackEventSnapshot
 import com.mediahub.player.engine.PlaybackSession
 import com.mediahub.player.engine.PlaybackUiState
 import com.mediahub.player.engine.TrackSelection
@@ -49,7 +51,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -80,6 +84,37 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class PlayerAutoplayTest {
+    @Test fun initialCriticalSnapshotIsNotDroppedBeforeTheSyncSubscriberIsReady() = runTest(dispatcher) {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val saved = mutableListOf<PlaybackProgress>()
+        val initial = PlaybackEventSnapshot(PlaybackEvent.Paused, PlaybackProgress(
+            serverId = "srv-1", itemId = "s1e1", positionMs = 20_000,
+            durationMs = 90_000, isPaused = true, updatedAtEpochMs = 100,
+        ))
+        val engine = FakeEngine(initialEvent = initial)
+        val vm = viewModel(twoEpisodeSeries(), engine, library(),
+            progressStore = FakeProgressStore(null) { saved += it })
+        try {
+            runCurrent()
+            assertEquals(listOf(20_000L), saved.map { it.positionMs })
+        } finally { vm.stopAndFlush(); runCurrent() }
+    }
+
+    @Test fun staleEndedSnapshotCannotAdvanceTheCurrentlyPlayingEpisode() = runTest(dispatcher) {
+        val engine = FakeEngine()
+        val vm = viewModel(twoEpisodeSeries(), engine, library())
+        try {
+            runCurrent()
+            engine.emitEvent(PlaybackEventSnapshot(PlaybackEvent.Ended, PlaybackProgress(
+                serverId = "srv-1", itemId = "previous-item", positionMs = 90_000,
+                durationMs = 90_000, isPaused = false, updatedAtEpochMs = 100,
+            )))
+            runCurrent()
+            assertEquals("s1e1", engine.playedSession?.itemId)
+            assertEquals(1, engine.playCalls)
+        } finally { vm.stopAndFlush(); runCurrent() }
+    }
+
     private val dispatcher = StandardTestDispatcher()
 
     @Before
@@ -122,7 +157,10 @@ class PlayerAutoplayTest {
             runCurrent()
             assertEquals("s1e1", engine.playedSession?.itemId)
 
-            engine.emitEvent(PlaybackEvent.Ended)
+            engine.emitEvent(PlaybackEventSnapshot(PlaybackEvent.Ended, PlaybackProgress(
+                serverId = "srv-1", itemId = "s1e1", positionMs = 90_000,
+                durationMs = 90_000, isPaused = false, updatedAtEpochMs = 100,
+            )))
             runCurrent()
 
             assertEquals("s1e2", engine.playedSession?.itemId)
@@ -317,6 +355,155 @@ class PlayerAutoplayTest {
         }
     }
 
+
+    // ---- #46 播放完成自动退出 ----
+
+    @Test
+    fun `a finished movie requests one automatic exit after the grace period`() = runTest(dispatcher) {
+        val engine = FakeEngine()
+        val items = mapOf(
+            "m1" to MediaItem(
+                serverId = "srv-1", id = "m1", type = MediaType.MOVIE,
+                title = "电影A", container = "mkv",
+            ),
+        )
+        val vm = viewModel(items, engine, library(), startItemId = "m1")
+        val exits = mutableListOf<Unit>()
+        val watcher = launch { vm.completionExit.collect { exits += it } }
+        try {
+            runCurrent()
+            engine.emitEvent(PlaybackEvent.Ended)
+            runCurrent()
+
+            assertTrue("宽限期内不应立刻退出", exits.isEmpty())
+
+            advanceTimeBy(PlaybackCompletionPolicy.AUTO_EXIT_GRACE_MS - 1)
+            runCurrent()
+            assertTrue("宽限期未满不应退出", exits.isEmpty())
+
+            advanceTimeBy(2)
+            runCurrent()
+            assertEquals("播完应请求一次自动退出", 1, exits.size)
+            assertEquals("自动退出不应换片", "m1", engine.playedSession?.itemId)
+            assertEquals("自动退出不应再次起播", 1, engine.playCalls)
+        } finally {
+            watcher.cancel()
+            vm.stopAndFlush()
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun `the last episode of the last season requests an exit instead of freezing`() = runTest(dispatcher) {
+        val engine = FakeEngine()
+        val items = mapOf("s2e1" to episodeItem("s2e1", "s2", seasonNumber = 2, episodeNumber = 1))
+        val library = FakeLibrary(
+            seasons = listOf(season("s1", 1), season("s2", 2)),
+            episodes = mapOf(
+                "s1" to listOf(episodeRecord("s1e1", "s1", 1)),
+                "s2" to listOf(episodeRecord("s2e1", "s2", 1)),
+            ),
+        )
+        val vm = viewModel(items, engine, library, startItemId = "s2e1")
+        val exits = mutableListOf<Unit>()
+        val watcher = launch { vm.completionExit.collect { exits += it } }
+        try {
+            runCurrent()
+            engine.emitEvent(PlaybackEvent.Ended)
+            runCurrent()
+
+            assertEquals("s2e1", engine.playedSession?.itemId)
+            assertEquals(1, engine.playCalls)
+
+            advanceTimeBy(PlaybackCompletionPolicy.AUTO_EXIT_GRACE_MS + 1)
+            runCurrent()
+            assertEquals("末集播完应请求退出", 1, exits.size)
+        } finally {
+            watcher.cancel()
+            vm.stopAndFlush()
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun `a continued episode never requests an exit`() = runTest(dispatcher) {
+        val engine = FakeEngine()
+        val vm = viewModel(twoEpisodeSeries(), engine, library())
+        val exits = mutableListOf<Unit>()
+        val watcher = launch { vm.completionExit.collect { exits += it } }
+        try {
+            runCurrent()
+            engine.emitEvent(PlaybackEvent.Ended)
+            runCurrent()
+            assertEquals("s1e2", engine.playedSession?.itemId)
+
+            advanceTimeBy(PlaybackCompletionPolicy.AUTO_EXIT_GRACE_MS + 1)
+            runCurrent()
+            assertTrue("已有续播时不得自动退出", exits.isEmpty())
+        } finally {
+            watcher.cancel()
+            vm.stopAndFlush()
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun `repeated ended events request only one exit`() = runTest(dispatcher) {
+        val engine = FakeEngine()
+        val items = mapOf(
+            "m1" to MediaItem(
+                serverId = "srv-1", id = "m1", type = MediaType.MOVIE,
+                title = "电影A", container = "mkv",
+            ),
+        )
+        val vm = viewModel(items, engine, library(), startItemId = "m1")
+        val exits = mutableListOf<Unit>()
+        val watcher = launch { vm.completionExit.collect { exits += it } }
+        try {
+            runCurrent()
+            engine.emitEvent(PlaybackEvent.Ended)
+            engine.emitEvent(PlaybackEvent.Ended)
+            runCurrent()
+
+            advanceTimeBy(PlaybackCompletionPolicy.AUTO_EXIT_GRACE_MS + 1)
+            runCurrent()
+            assertEquals("重复 Ended 只退出一次", 1, exits.size)
+        } finally {
+            watcher.cancel()
+            vm.stopAndFlush()
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun `stopping during the grace window suppresses the automatic exit`() = runTest(dispatcher) {
+        val engine = FakeEngine()
+        val items = mapOf(
+            "m1" to MediaItem(
+                serverId = "srv-1", id = "m1", type = MediaType.MOVIE,
+                title = "电影A", container = "mkv",
+            ),
+        )
+        val vm = viewModel(items, engine, library(), startItemId = "m1")
+        val exits = mutableListOf<Unit>()
+        val watcher = launch { vm.completionExit.collect { exits += it } }
+        try {
+            runCurrent()
+            engine.emitEvent(PlaybackEvent.Ended)
+            runCurrent()
+            advanceTimeBy(500)
+
+            vm.stopAndFlush()
+            runCurrent()
+            advanceTimeBy(PlaybackCompletionPolicy.AUTO_EXIT_GRACE_MS + 1)
+            runCurrent()
+            assertTrue("已退出后不得再发退出请求", exits.isEmpty())
+        } finally {
+            watcher.cancel()
+            runCurrent()
+        }
+    }
+
     // ---- helpers ----
 
     /** 详情页直传启动快照时 type 非空，播放器会跳过 detail 拉取（见 PlayerViewModel.resolveInternal）。 */
@@ -425,6 +612,8 @@ class PlayerAutoplayTest {
         override fun observeContinueWatching(limit: Int): Flow<List<PlaybackProgress>> = flowOf(emptyList())
         override suspend fun getResume(serverId: String, itemId: String): Long? = resume
         override suspend fun save(progress: PlaybackProgress) = onSave(progress)
+        override suspend fun get(serverId: String, itemId: String): PlaybackProgress? = null
+        override suspend fun clearAll(): Int = 0
     }
 
     private class MapDetail(private val items: Map<String, MediaItem>) : MediaDetailProvider {
@@ -479,7 +668,8 @@ class PlayerAutoplayTest {
             serverType = ServerType.EMBY,
             displayName = "Emby",
             category = ProviderCategory.MEDIA_SERVER,
-            declaredCapabilities = setOf(ProviderCapability.AUTH, ProviderCapability.LIBRARY),
+            declaredCapabilities = setOf(ProviderCapability.AUTH, ProviderCapability.LIBRARY,
+                ProviderCapability.DETAIL, ProviderCapability.PLAYBACK),
             authMethod = com.mediahub.provider.api.AuthMethod.USERNAME_PASSWORD,
             status = ProviderStatus.STABLE,
         )
@@ -504,13 +694,17 @@ class PlayerAutoplayTest {
 
     private class FakeEngine(
         private val finalProgress: PlaybackProgress? = null,
+        private val initialEvent: PlaybackEventMessage? = null,
     ) : PlaybackEnginePort {
         private val ui = MutableStateFlow(PlaybackUiState())
         override val uiState: StateFlow<PlaybackUiState> get() = ui
         private val progressFlow = MutableSharedFlow<PlaybackProgress>(extraBufferCapacity = 8)
         override val progress: SharedFlow<PlaybackProgress> get() = progressFlow
-        private val eventsFlow = MutableSharedFlow<PlaybackEvent>(extraBufferCapacity = 8)
-        override val events: Flow<PlaybackEvent> get() = eventsFlow
+        private val eventsFlow = MutableSharedFlow<PlaybackEventMessage>(extraBufferCapacity = 8)
+        override val events: Flow<PlaybackEventMessage> get() = kotlinx.coroutines.flow.flow {
+            initialEvent?.let { emit(it) }
+            eventsFlow.collect { emit(it) }
+        }
         var playedSession: PlaybackSession? = null
         var playCalls = 0
         override val kind: EngineKind = EngineKind.MEDIA3
@@ -527,7 +721,7 @@ class PlayerAutoplayTest {
         override fun selectAudioTrack(selection: TrackSelection?) = Unit
         override fun selectSubtitleTrack(selection: TrackSelection?) = Unit
         fun emitProgress(value: PlaybackProgress) { progressFlow.tryEmit(value) }
-        fun emitEvent(event: PlaybackEvent) { eventsFlow.tryEmit(event) }
+        fun emitEvent(event: PlaybackEventMessage) { eventsFlow.tryEmit(event) }
         override fun stop(): PlaybackProgress? = finalProgress
         override fun release() = Unit
     }

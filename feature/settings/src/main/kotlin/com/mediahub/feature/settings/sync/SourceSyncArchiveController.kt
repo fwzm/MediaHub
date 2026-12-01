@@ -2,6 +2,10 @@ package com.mediahub.feature.settings.sync
 
 import com.mediahub.core.database.sync.SourceSyncDocumentInput
 import com.mediahub.core.database.sync.SourceSyncDocumentResolution
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,6 +16,7 @@ data class SourceSyncArchivePrompt(
     val visible: Boolean = false,
     val fileName: String? = null,
     val error: String? = null,
+    val selectionId: Long = 0,
 )
 
 /** 口令卡自己的文案（整页固定说明仍在 SourceSyncImportCopy）。 */
@@ -59,6 +64,8 @@ class SourceSyncArchiveController(
     val prompt: StateFlow<SourceSyncArchivePrompt> = _prompt.asStateFlow()
 
     private var pending: PendingArchive? = null
+    private var selectionId = 0L
+    private var unlocking = false
 
     /** 暂存归档的字节数（测试用；不暴露内容）。 */
     val pendingByteCount: Int get() = pending?.bytes?.size ?: 0
@@ -73,8 +80,9 @@ class SourceSyncArchiveController(
             clear()
             return false
         }
+        clear()
         pending = PendingArchive(documentBytes, fileName)
-        _prompt.value = SourceSyncArchivePrompt(visible = true, fileName = fileName)
+        _prompt.value = SourceSyncArchivePrompt(visible = true, fileName = fileName, selectionId = selectionId)
         onBlocked(SourceSyncDocumentInput.PASSPHRASE_REQUIRED, null, fileName)
         return true
     }
@@ -87,37 +95,47 @@ class SourceSyncArchiveController(
      */
     suspend fun unlock(passphrase: String) {
         val selected = pending ?: return
-        if (passphrase.isBlank()) return
-        when (val resolution = port.unlock(selected.bytes, passphrase)) {
-            is SourceSyncDocumentResolution.Decrypted -> {
-                clear()
-                onUnlocked(resolution.json, selected.fileName)
-            }
+        if (passphrase.isBlank() || unlocking) return
+        unlocking = true
+        try {
+            val resolution = withContext(Dispatchers.Default) { port.unlock(selected.bytes, passphrase) }
+            currentCoroutineContext().ensureActive()
+            if (pending !== selected) return
+            when (resolution) {
+                is SourceSyncDocumentResolution.Decrypted -> {
+                    clear()
+                    onUnlocked(resolution.json, selected.fileName)
+                }
 
-            is SourceSyncDocumentResolution.Plaintext -> {
-                clear()
-                onUnlocked(resolution.text, selected.fileName)
-            }
+                is SourceSyncDocumentResolution.Plaintext -> {
+                    clear()
+                    onUnlocked(resolution.text, selected.fileName)
+                }
 
-            is SourceSyncDocumentResolution.PassphraseRequired -> {
-                _prompt.update { it.copy(visible = true, error = null) }
-                onBlocked(
-                    SourceSyncDocumentInput.PASSPHRASE_REQUIRED,
-                    resolution.message,
-                    selected.fileName,
-                )
-            }
+                is SourceSyncDocumentResolution.PassphraseRequired -> {
+                    _prompt.update { it.copy(visible = true, error = null) }
+                    onBlocked(
+                        SourceSyncDocumentInput.PASSPHRASE_REQUIRED,
+                        resolution.message,
+                        selected.fileName,
+                    )
+                }
 
-            is SourceSyncDocumentResolution.Rejected -> {
-                val errorLine = SourceSyncArchiveCopy.errorOf(resolution.reason)
-                _prompt.update { it.copy(visible = true, error = errorLine) }
-                onBlocked(SourceSyncImportCopy.UNLOCK_FAILED, errorLine, selected.fileName)
+                is SourceSyncDocumentResolution.Rejected -> {
+                    val errorLine = SourceSyncArchiveCopy.errorOf(resolution.reason)
+                    _prompt.update { it.copy(visible = true, error = errorLine) }
+                    onBlocked(SourceSyncImportCopy.UNLOCK_FAILED, errorLine, selected.fileName)
+                }
             }
+        } finally {
+            if (pending === selected) unlocking = false
         }
     }
 
     /** 丢掉暂存归档与提示（换文件、回到初始状态、页面销毁时调用）。 */
     fun clear() {
+        selectionId++
+        unlocking = false
         pending = null
         _prompt.value = SourceSyncArchivePrompt()
     }

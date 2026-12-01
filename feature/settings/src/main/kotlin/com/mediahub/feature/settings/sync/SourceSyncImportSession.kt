@@ -11,6 +11,7 @@ import com.mediahub.core.database.sync.SourceSyncPreview
 import com.mediahub.core.database.sync.SourceSyncSourceRemover
 import com.mediahub.core.database.sync.SourceSyncPreviewService
 import com.mediahub.core.database.sync.SourceSyncStore
+import kotlinx.coroutines.CancellationException
 import com.mediahub.core.logging.Logger
 import com.mediahub.core.logging.StdoutLogger
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,8 +60,11 @@ class SourceSyncImportSession(
     private val _state = MutableStateFlow(SourceSyncImportState())
     val state: StateFlow<SourceSyncImportState> = _state.asStateFlow()
 
+    private var generation = 0L
+
     /** 选好一份信封（还没预览）。 */
     fun loadEnvelope(envelopeJson: String, fileName: String? = null) {
+        generation++
         _state.value = SourceSyncImportState(
             status = SourceSyncImportStatus.READY_TO_PREVIEW,
             fileName = fileName,
@@ -74,6 +78,7 @@ class SourceSyncImportSession(
      * 刻意不把密文写进 envelopeJson：状态里躺着二进制密文既没有用，也会让 canPreview 误判为可预览。
      */
     fun requirePassphrase(reason: String, message: String?, fileName: String? = null) {
+        generation++
         _state.value = SourceSyncImportState(
             status = SourceSyncImportStatus.BLOCKED,
             fileName = fileName,
@@ -84,13 +89,22 @@ class SourceSyncImportSession(
 
     /** 预演：把信封交给只读的规划服务，得到四桶。 */
     suspend fun preview() {
-        val json = _state.value.envelopeJson
+        val current = _state.value
+        if (current.isBusy) return
+        val owner = generation
+        val json = current.envelopeJson
         if (json.isNullOrBlank()) {
             block(SourceSyncImportCopy.NO_ENVELOPE, null)
             return
         }
         _state.update { it.copy(status = SourceSyncImportStatus.READY_TO_PREVIEW, isBusy = true) }
-        val result = runCatching { previewPort.preview(json) }
+        val result = runCatching { previewPort.preview(json) }.onFailure {
+            if (it is CancellationException) {
+                if (generation == owner) _state.value = current
+                throw it
+            }
+        }
+        if (generation != owner) return
         result.fold(
             onSuccess = { preview ->
                 when (preview) {
@@ -123,6 +137,8 @@ class SourceSyncImportSession(
     /** 应用：把整份信封与两张裁决名单一起交给写库服务。 */
     suspend fun apply() {
         val current = _state.value
+        if (current.isBusy || current.status == SourceSyncImportStatus.APPLIED) return
+        val owner = generation
         val preview = current.preview
         val json = current.envelopeJson
         if (preview == null || json.isNullOrBlank()) {
@@ -141,7 +157,13 @@ class SourceSyncImportSession(
                 blockedMessage = null,
             )
         }
-        val result = runCatching { applyPort.apply(json, preview.allowedKeys, preview.skippedKeys) }
+        val result = runCatching { applyPort.apply(json, preview.allowedKeys, preview.skippedKeys) }.onFailure {
+            if (it is CancellationException) {
+                if (generation == owner) _state.value = current
+                throw it
+            }
+        }
+        if (generation != owner) return
         result.fold(
             onSuccess = { applied ->
                 if (applied.isRejected) {
@@ -164,6 +186,7 @@ class SourceSyncImportSession(
 
     /** 回到"选文件"位置（重新选一份信封时用）。 */
     fun reset() {
+        generation++
         _state.value = SourceSyncImportState()
     }
 

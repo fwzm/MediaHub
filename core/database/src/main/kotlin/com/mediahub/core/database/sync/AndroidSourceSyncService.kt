@@ -40,6 +40,7 @@ import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Android 端的来源同步可用路径（W6-C）：导入应用 + 导出信封。
@@ -1136,14 +1137,15 @@ data class SourceSyncRefusal(
 ) {
 
     /**
-     * 一行的形状：`sync-entry-refused:<身份>:<动作>:<原因>`。
+     * 一行的形状为 `sync-entry-refused:<JSON 字符串身份>:<动作>:<原因>`。
+     * 引号分隔身份和值，避免 sync-token 等合法身份被脱敏器当成 token 字段名。
      *
      * 动作取闸门给的原始动作（[action]）：同一个身份在不同轮次可能先删后写，只按身份聚合会把
      * 两种处置混成一条。[causeMessage] 有意不进日志 —— 它由 [SourceSyncFailureCauses] 净化过，
      * 但仍是外部异常的措辞（可能带路径），结果页展示足够，日志只留稳定码。
      */
     fun logLine(): String =
-        SYNC_REFUSED_LOG_PREFIX + syncSourceId.trim().ifEmpty { SYNC_LOG_NO_IDENTITY } +
+        SYNC_REFUSED_LOG_PREFIX + JsonPrimitive(syncSourceId.trim().ifEmpty { SYNC_LOG_NO_IDENTITY }).toString() +
             ":" + action.name.lowercase() + ":" + reason.trim()
 }
 
@@ -1161,13 +1163,14 @@ data class SourceSyncWithheldSource(
 ) {
 
     /**
-     * 一行的形状：`sync-entry-withheld:<身份>:<原因>`。
+     * 一行的形状为 `sync-entry-withheld:<JSON 字符串身份>:<原因>`。
+     * JSON 字符串边界同时转义身份中的引号与控制字符。
      *
      * 扣住没有「动作」：它压根没走到写/删那一步，原因码自己就说明了该去哪儿处理
      * （凭据要去来源页补、类型不支持只能等版本更新）。
      */
     fun logLine(): String =
-        SYNC_WITHHELD_LOG_PREFIX + syncSourceId.trim().ifEmpty { SYNC_LOG_NO_IDENTITY } +
+        SYNC_WITHHELD_LOG_PREFIX + JsonPrimitive(syncSourceId.trim().ifEmpty { SYNC_LOG_NO_IDENTITY }).toString() +
             ":" + reason.trim()
 }
 

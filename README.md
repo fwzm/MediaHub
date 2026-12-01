@@ -2,10 +2,49 @@
 
 > 一个播放器，统一管理 Emby / Jellyfin / Plex / NAS / WebDAV / 云盘 / 本地媒体。
 
-当前状态：**Phase 1B-2.5a**（ServerEndpoint 多线路地基 + Player Startup & Immersive UX：TTFF 单调时钟、临时时长回退、快照直传、自动横屏、沉浸式系统栏已实现并过真机；Overlay 两层 UI 与 Server Editor 进行中）。
+当前为联合整合候选，包含播放器与媒体源修复、SAF 目录、跨设备来源同步、Windows 备份和影院界面。各模块与候选版本的验证范围记录在 [任务台账](TASKS.md) 和 [最新整合交接](handoff/handoff-2026-11-11-all-sources-integration.md)。合并门禁为 G7 `DO_NOT_MERGE`，最终联合代码的完整验证仍在推进。
 
 [![GitHub release](https://img.shields.io/github/v/release/fwzm/MediaHub?include_prereleases)](https://github.com/fwzm/MediaHub/releases)
-[![License](https://img.shields.io/github/license/fwzm/MediaHub)](LICENSE)
+
+## 界面预览
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/home.png" width="400" alt="MediaHub 首页：媒体源与继续观看"></td>
+    <td><img src="docs/screenshots/library.png" width="400" alt="MediaHub 媒体库：海报墙与筛选"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>首页 · 媒体源与继续观看</sub></td>
+    <td align="center"><sub>媒体库 · 海报、排序与筛选</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/search.png" width="400" alt="MediaHub 聚合搜索：跨来源结果"></td>
+    <td><img src="docs/screenshots/detail.png" width="400" alt="MediaHub 详情页：背景图与作品信息"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>搜索 · 跨来源发现内容</sub></td>
+    <td align="center"><sub>详情 · 作品信息与播放入口</sub></td>
+  </tr>
+</table>
+
+<sub>截图由 Android 生产 Compose 组件实际渲染，使用虚构片名与本地艺术图。</sub>
+
+<!-- MEDIAHUB:RECENT:START -->
+
+## 最近更新
+
+<sub>本区块由 scripts/github-nightly-sync.ps1 自动维护：每次同步时刷新近 7 天提交（最多 10 条）。</sub>
+
+- 2026-10-14 feat(network): M0-A 闭环 — 加载/删除/并发边界 + 自定义 UA 设置界面（ADR-045）
+- 2026-10-14 feat(network): 按服务器自定义 UA 持久化与身份代际清理（M0-A 闭环，ADR-045）
+- 2026-10-14 docs(adr): ADR-045 服务器请求治理阶段一（UA 作用域与重定向边界）
+- 2026-10-14 feat(network): 统一 UA 策略与逐跳 UA 注入（M0-A，ADR-045）
+- 2026-10-14 Merge pull request #27 from fwzm/docs/a4-convergence-closeout-2026-10-14
+- 2026-10-14 docs: A4 收敛闭环记录 — 合并证据、门禁计数与遗留项（2026-10-14）
+- 2026-10-14 Merge pull request #24 from fwzm/a/joint-candidate-a4
+- 2026-10-14 merge: integrate Agent B A4 convergence candidate 22e424d (33 commits)
+- 2026-10-14 Merge pull request #26 from fwzm/codex/pr18-review-docs-20260930
+<!-- MEDIAHUB:RECENT:END -->
 
 ## 下载测试版
 
@@ -24,8 +63,8 @@
 详细设计见 [ARCHITECTURE.md](ARCHITECTURE.md)，进度见 [ROADMAP.md](ROADMAP.md) / [TASKS.md](TASKS.md)，
 重要决策见 [DECISIONS.md](DECISIONS.md)，交接信息见 [HANDOFF.md](HANDOFF.md)。
 
-> **另有 Windows 原生桌面客户端正在开发中**：代码位于 `windows/`，全部工作在未合并分支
-> `feature/windows-client`（Draft PR #33），**尚未发布任何安装包**。
+> **另有 Windows 原生桌面客户端**：代码位于 `windows/`，已于 2026-11-11 随 [PR #33](https://github.com/fwzm/MediaHub/pull/33) 合并进 `main`（merge commit `c22f85a9`），
+> 但**尚未发布任何安装包**。
 > 状态与限制见 [Windows 桌面客户端（开发中，未发布）](#windows-桌面客户端开发中未发布)。
 
 ## 模块结构
@@ -37,6 +76,7 @@ core/                核心层（无业务）
   model/             统一领域模型（纯 Kotlin，无 Android 依赖）
   network/           ApiClient（API）+ MediaHttpClient（媒体流）+ 结构化错误
   database/          Room（服务器/账号/进度）+ DataStore（偏好）+ Repository
+  download/          离线下载内核（状态机 / 断点续传 / 索引清理 / 本地播放关联；纯 Kotlin）
   security/          Android Keystore 加密存储（SecretStorage / TokenStore）
   logging/           统一日志（分类、脱敏、内存缓冲）
 player/
@@ -45,9 +85,9 @@ player/
 provider/
   api/               MediaProvider 统一接口 + 能力声明 + 异常（纯 Kotlin）
   base/              BaseMediaServerProvider + Provider 注册表
-  emby/ jellyfin/ webdav/ local/   具体数据源（emby、local 已实现；jellyfin/webdav 骨架）
+  emby/ jellyfin/ webdav/ local/   具体数据源；真实能力以各 Provider 的声明与验证记录为准
   smb/ aliyun/ baidu/ quark/ china-mobile/ tianyi/   规划占位（README）
-metadata/            媒体元数据（刮削）抽象
+metadata/            媒体元数据（刮削）：TMDB 客户端（搜索/详情/季集），API Key 由调用方注入
 feature/
   home/ server/ library/ detail/ search/ settings/ player/    UI 模块
 docs/                providers / player / api 设计文档
@@ -55,17 +95,19 @@ docs/                providers / player / api 设计文档
 
 ## 环境要求
 
-- JDK 17+
-- Android SDK（compileSdk 35，minSdk 26，build-tools 35.0.0）
-- Gradle 8.9（仓库已带 wrapper）
+- JDK 21（仓库当前 Android / Kotlin 构建以此版本验证）
+- Android SDK（compileSdk 36，minSdk 26，build-tools 36.0.0）
+- Gradle Wrapper（仓库已带 wrapper；当前 wrapper 版本以 `gradle/wrapper/gradle-wrapper.properties` 为准）
 
 ## 构建
 
-```bash
-# 需要 local.properties 或 ANDROID_HOME 指向 SDK
-./gradlew assembleDebug          # 编译 + 打包 APK
-./gradlew testDebugUnitTest      # 单元测试
-./gradlew lintDebug              # Lint 检查
+```powershell
+# Windows：先为当前进程指定 JDK 21；需要 local.properties 或 ANDROID_HOME 指向 SDK
+$env:JAVA_HOME = 'C:\Program Files\Java\jdk-21'
+.\gradlew.bat assembleDebug --no-daemon --console=plain --no-parallel --max-workers=1
+.\gradlew.bat testDebugUnitTest :core:model:test :provider:api:test :metadata:test `
+  --no-daemon --console=plain --no-parallel --max-workers=1
+.\gradlew.bat lintDebug --no-daemon --console=plain --no-parallel --max-workers=1
 ```
 
 产物：`app/build/outputs/apk/debug/app-debug.apk`
@@ -75,21 +117,133 @@ docs/                providers / player / api 设计文档
 ### Emby（Phase 1A–1B-2.4）
 1. 首页 → 添加媒体库 → Emby → 填服务器地址 / 用户名 / 密码 → 登录并添加。
 2. 点 Emby 服务器卡片 → 浏览 Views → 电影库 / 剧集库 → 海报墙（电影/剧集 2:3 海报，单集 16:9 剧照）。
+   地址只填主机、不确定协议或端口时，可点地址框旁「自动识别」：依次尝试 https/http ×
+   8096/8920/443/80（最多 6 个候选），成功后回填完整地址并显示识别结果；全部失败会列出
+   实际尝试过的地址，不会静默改用猜测值。显式写了协议/端口时只探测该组合。
 3. 点 Movie / Episode → 详情页（backdrop + 海报 + 元信息 + 简介）→ 播放。
 4. 播放（无转码 Direct Stream）：Token 只走请求头不进 URL（ADR-026）；
    跨 origin 重定向剥离凭据（ADR-030）；图片加载同源注入鉴权、跨 origin 剥离（ADR-031）。
 5. 播放器：音轨/字幕 Bottom Sheet（codec / 声道 / 采样率 / 解码器诊断），
    字幕默认白字透明背景（黑底关闭），字号/颜色/描边/位置可调并持久化；
+   画面比例可循环切换（自适应 / 填满 / 16:9 / 4:3），**按内容记忆**，再次播放同一内容时自动恢复；
+   视频按真实宽高比布局（含首帧），Media3 与 mpv 字幕字号统一按 720p 基准换算；
    全部音轨不被设备支持时显式提示而非静默无声。
-6. 播放进度自动写入本地快照 → 首页"继续观看"（缩略图 + 进度条）。
+   未手动选轨时按"用户首选音频语言 → 系统语言 → 容器 DEFAULT → 设备支持 → 码率/声道 → 首轨兜底"选默认音轨
+   （ADR-048）。详情页右上角「音轨与字幕偏好」可选首选音频语言和首选字幕语言（中文/英语/日语/韩语，或跟随系统/不自动开启），
+   选择持久化到 DataStore；设置首选字幕语言后，只有匹配到该语言的字幕轨才默认开启，匹配不到不自动开启；
+   未设置首选语言时保持既有默认策略（字幕不自动开启）。
+6. 手动选中的音轨/字幕轨只在本播放会话内记录：自动连播下一集时按语言/标题继承同一条轨；
+   用户显式关闭字幕后，下一集保持关闭，不会被首选字幕语言重新打开。
+7. 播放进度自动写入本地快照 → 首页"继续观看"（缩略图 + 进度条）；服务端支持时
+   同时读取 `/Users/{id}/Items/Resume` 与 `UserData.PlaybackPositionTicks` 做跨设备续播，
+   退出时先补发最终 Progress 再发 Stopped（兼容只认 Progress 落库位置的服务器）。
+   外挂字幕兼容 `S_TEXT/UTF8` 等 MediaBrowser codec 别名，以及只给 `DeliveryUrl`、
+   不置 `IsExternal` 的服务；请求仍走官方字幕端点并只在请求头带 Token（ADR-026）。
+8. 播放期保屏与续播精度：播放中持有 `FLAG_KEEP_SCREEN_ON`，暂停、解析失败或退出播放页立即恢复系统锁屏；
+   换源/换集时进度、缓冲、时长与播放意图先清零，等新源解析后再重算。
+   设置 → 播放 →「精确续播」默认关闭：EXO 用 `SeekParameters.CLOSEST_SYNC`、mpv 用 `hr-seek=no`，
+   从邻近关键帧快速起播；开启后 EXO 用 `SeekParameters.EXACT`、mpv 用 `hr-seek=yes` 按精确时间定位，首帧更慢。
 
-### 本地存储（Phase 0）
-1. 首页 → 添加媒体库 → 本地存储 → 保存。
-2. 点"本地存储"卡片 → 浏览文件树 → 点视频文件 → 播放。
+### 播放画面与手势
+1. **双击分区**：默认保持 `左 40% 快退 / 中 20% 播放暂停 / 右 40% 快进`；
+   在设置里开启「双击两侧显隐控制栏」后，最外侧各 10% 改为显隐控制栏，10%–40% 快退、40%–60% 播放暂停、
+   60%–90% 快进（`PlayerGestureZonePolicy`，有坐标单测钉住，快进快退不被覆盖）。
+2. **双指缩放**：1×–3× 手动缩放画面，`player_zoom_reset`「还原画面」一键回到 1×。
+3. **安全边距**：控制栏顶部取状态栏与 `displayCutout` 较大者，底部取导航栏与 `systemGestures` 较大者，
+   左右加 cutout 内边距（`PlayerInsetPolicy`，有 insets 单测）。
+4. **底部系统手势区**：落在导航/系统手势保留区的上滑不再被播放器当作亮度/音量调节，直接交给系统返回桌面。
+5. **音频偏小**：多声道编码（AC3/EAC3/DTS/TrueHD/FLAC 等）启用 mpv `audio-normalize-downmix`，修正下混增益而不是抬高音量上限。
+6. **杜比视界**：设备明确不支持 `HdrType.DOLBY_VISION` 时路由到 mpv，并置 `hwdec=no` + 色调映射兜底，避免黑屏。
+7. **共享纹理失败**：`SURFACE_ERROR` 先摘除并重挂 Surface 在原位置续播（每 session 一次），仍失败才降级 mpv，并给出可读提示。
+8. **本地数据访问失败**：SAF 在 `SecurityException` 之外的厂商异常（`IllegalStateException` / `UnsupportedOperationException` 等）
+   统一归类为「目录授权失效」，引导重新授权而不是崩溃或显示空目录。
 
-设置页可改默认倍速、字幕大小等（DataStore 持久化）。
+以上手势 / 缩放 / insets / 错误归类均以 JVM 单测覆盖；杜比硬解失败、真实共享纹理失败、刘海屏与底部手势区、
+厂商 SAF 异常仍需真机验证，当前 `NOT_RUN`。
 
-> Jellyfin / WebDAV / 搜索 / 播放进度上报为后续 Phase 候选，尚未实现（见 TASKS.md）。
+### WebDAV（只读）
+1. 首页 → 添加媒体库 → WebDAV → 填服务器地址（目录 URL，保存时统一补结尾 `/`）/ 用户名 / 密码 → 登录并添加。
+2. 认证探测 = 对配置根发一次 `Depth: 0` 的 `PROPFIND`：只有响应能代表该根目录（同 origin、非空、状态成功）才落盘密码；
+   密码进 `CredentialVault` 并与「用户名 + 规范化地址」绑定，地址或用户名变了旧凭据不会被发往新地址。
+3. 点媒体源卡片 → 浏览目录 → 视频详情 → 播放；实现为只读，不提供上传/删除。
+4. **Basic 字符集策略（RFC 7617 / RFC 2617）**：首个受保护请求一律用 UTF-8（ASCII 与历史编码逐字节一致）；
+   仅当服务器返回 401、challenge 是 `Basic` 且**未**声明 `charset="UTF-8"`，并且凭据可由 ISO-8859-1 无损表示时，
+   才追加一次 ISO-8859-1 重试（兼容按旧默认比较字节的老 NAS）；含中文等 ISO-8859-1 无法表示的字符时不重试。
+5. **错误文案在「添加/登录」与「会话恢复」两条路径上一致**：401 →「用户名或密码错误」并按世代条件清理已落盘凭据；
+   403 →「没有访问权限」；404/410 →「地址不是有效的 WebDAV 目录」；5xx →「服务器错误（HTTP 5xx）」；
+   非 DAV 响应 →「服务器响应不是有效的 WebDAV 内容」；网络失败保留可重试语义。不会把裸 HTTP 状态码或含服务器地址的
+   原始文案抛给用户，也不冒充「密码错误」。
+
+### 本地存储
+1. 首页 → 添加媒体库 → 本地存储 → 选择本地目录，在系统选择器中允许读取，再保存目录。
+2. 点媒体源卡片 → 浏览目录或嵌套目录 → 视频详情 → 播放；Media3 和 mpv 都支持授权目录中的媒体，
+   字幕面板可选择同目录的外挂字幕。
+3. 目录授权失效时，从错误页或该媒体源编辑页进入“重新授权目录”，更新原媒体源的目录授权。
+   新建媒体源必须选择目录；旧的应用私有目录来源仍保留。
+4. 目录绑定和系统授权不能通过可迁移备份带到另一台设备；导入后需要在新设备重新选择目录。
+
+本轮验证和仍待完成的系统撤权 UI 验收见 [SAF 接入记录](docs/reviews/saf-directory-content-2026-10-26.md)。
+
+### 首页聚合与详情页来源选择
+1. 首页「继续观看」按当前首页来源展示；数据源选择器显示**线路名称**（如「主线路」），不再显示服务器地址或内部 ID。
+2. 媒体源卡片可点「设为首页」**临时**切换首页；该选择只存在内存，进程重启后回到 `isDefault` 的默认首页，
+   也可用「恢复默认」立即还原（不新增持久首页字段）。
+3. 单资源「继续观看」标题栏提供「查看全部」，进入该来源的完整继续观看列表。
+4. 所选来源没有可播放记录时，该分区明确显示「暂无可播放资源」，不再复用通用空态文案。
+5. 首页「媒体源」与「继续观看」两个分区独立加载：任一分区失败只影响自身并显示分区错误，
+   不会连带整页空白或闪退。
+6. 详情页的多来源选择器同样以线路名称标注来源；不同服务器线路同名时追加服务器名消歧，不使用地址或内部 ID。
+
+### Jellyfin 静态播放
+
+本分支仍只交付无需转码的静态媒体流，ISO 不支持。字幕策略阻止播放时的协商、显式字幕偏好保护和
+验证范围见 [Jellyfin 协商记录](docs/reviews/jellyfin-static-negotiation-2026-10-27.md)。
+
+设置页可改默认倍速、字幕大小等（DataStore 持久化）。mpv 同样接收字幕大小与字幕面板中的颜色、
+描边、背景、位置偏好，并在播放中更新、退出重进及内核降级时保留；默认尊重内嵌 ASS 样式。
+跨内核字号一致性：Media3 的 SubtitleView 与视频画面同尺寸，字号用 `38/720` 视高比例；
+mpv 的 `sub-font-size` 使用同一常量，因此两种内核在同一视频高度下字号一致。
+验证范围见 [字幕外观接线记录](docs/reviews/subtitle-presentation-and-local-audit-2026-10-27.md)。
+
+### 元数据（TMDB，第 1 段）
+
+`metadata` 模块已提供 TMDB v3 客户端与 Provider（`TmdbMetadataProvider`）：
+搜索（`/search/multi`）、详情（`/movie|tv/{id}`，含 credits / external_ids）、
+季集（`/tv/{id}/season/{n}`，含未入库与未播出季集）。
+
+- 配置（可注入配置点）：`app/build.gradle.kts` 依次读取未跟踪的 `local.properties`、
+  `secrets.properties`，取 `tmdb.apiKey` / `mdblist.apiKey` 写入 `BuildConfig`，运行时装配为
+  `MetadataRemoteConfig`。仓库不保存任何真实密钥。两者都缺失时 `MetadataEngine.available=false`：
+  UI 隐藏刮削入口、不发起任何外部请求，应用照常启动（降级而不是崩溃）。
+  `baseUrl` / `language` 可覆盖，测试全部使用 MockWebServer / 假实现，不访问真实 TMDB。
+- ID 约定：`movie/550`、`tv/1396`；裸数字 ID 会被拒绝（TMDB 电影与剧集 ID 空间重叠）。
+- 手动匹配：`ManualMatchService` 跨源搜索 + `MetadataMatcher` 归一化打分（标题/原名/年份/语言）；
+  只有分数 ≥ 80 才标记为可自动采用，其余需人工确认；单源失败记录在 `MatchFailure`，不影响其它源。
+- 季集展示：`SeasonCatalog` / `EpisodeCatalog` 合并"外部源声明"与"本地库"，`inLibrary=false` 即尚未入库的季集，仍会列出。
+- 多平台评分：`RatingsService` 聚合 IMDb / TMDB / 烂番茄 / Letterboxd / Trakt / Metacritic，
+  统一换算 10 分制求平均并按平台量纲展示；`MdbListRatingsSource` 需注入 API Key（`create` 时传入，仓库不保存）。
+- 片头片尾：`IntroMarkerService` 合并多来源绝对时间戳，重叠段去重并以 `contributors` 显示全部来源；
+  本地章节来源（`ChapterMarkerSource`）离线可用；缺媒体时长时绝对标记保持原值，不做百分比推算。
+- 列表排序：`TitleSorter` 按拼音 / 忽略英文冠词 / 自然数字 / 空标题置底排序，`1917` 这类年份片名不会被清空。
+- 匹配歧义：`ManualMatchService` 在前两名分差小于 10 分时标记 `ambiguous`，即使最高分达阈值也必须人工确认。
+- 限制：尚未接入 UI 与持久化。
+
+> 真机、真实 Emby/Jellyfin 服务器和旧版本数据库升级不属于上述 JVM 路径的自动保证范围；
+> 当前验证边界、尚未完成项和每个 Provider 的能力以 [TASKS.md](TASKS.md)、[ROADMAP.md](ROADMAP.md)
+> 与 [Provider 文档](docs/providers/README.md) 为准。
+
+## 当前分支已验证的 M0-A 能力
+
+- 默认 User-Agent 为可识别的 `MediaHub/... (Android)`，不会冒充其它播放器。
+- 自定义 User-Agent 按 `serverId` 隔离并持久化；删除服务器或确认的孤儿清理不会误删其它服务器配置。
+- 没有图片鉴权 contributor 的 Provider（例如 WebDAV）仍按基础 URL 解析 `serverId`，因此可以应用 UA 策略，但不会伪造图片认证头。
+- 重定向按每一跳重新解析服务器归属；跨 origin 时回落默认 User-Agent，凭据剥离仍由独立拦截器负责。
+- 自定义值拒绝控制字符、非 ASCII 和超长输入；非法值不会被静默改写成另一条配置。
+- 本轮对 `DataStoreServerUserAgentRepository` 的加载等待做了无忙等优化，并通过
+  `:core:database:testDebugUnitTest`（14 tests / 0 failures）复跑持久化、并发和首次加载回归。
+- 受控真机证据：WebDAV 编辑页保存的 `MediaHubTest99` 在进程重启后仍恢复；测试连接返回成功，
+  MockWebServer 实际收到 `OPTIONS` 的 `User-Agent: MediaHubTest99`。应用冷启动最早的后台请求可能发生在
+  server scope 快照建立前并使用默认 UA，该时序边界已登记，尚未宣称所有冷启动请求均覆盖。
 
 ## Windows 桌面客户端（开发中，未发布）
 
@@ -98,12 +252,15 @@ MediaHub 的 **Windows 原生桌面客户端**：与 Android 版本共享同一�
 
 - 技术栈：C# / .NET 10 + WinUI 3（Windows App SDK 1.8）+ libmpv（`--wid` 嵌入，D3D11 硬解），自包含部署
 - 代码位置：`windows/`；客户端自身说明见 [windows/README.md](windows/README.md)
-- 现状：本章状态取自 `feature/windows-client` 分支（Draft PR #33），**尚未合并进 `main`，未提供任何安装包**；
-  其他并行分支上的 Windows 工作不在本章范围内
+- 现状：本章状态取自 `main`（Windows 代码于 2026-11-11 随 PR #33 合并，merge commit `c22f85a9`），**未提供任何安装包**；
+  `feature/windows-client` 分支仍在（stacked 工作的历史落点；W6 的 [PR #39](https://github.com/fwzm/MediaHub/pull/39) 已于 2026-11-14 关闭、未合并），其上的 Windows 工作不在本章范围内
 
 > **读法**：本章只写有执行证据的结论。完整逐项状态（含 `UNVERIFIED` / `NOT_RUN` 标记）见
 > [windows/docs/CAPABILITY-MAP.md](windows/docs/CAPABILITY-MAP.md) 与 `windows/docs/W*-EVIDENCE.md`；
 > 这些表格与路线图可能滞后于最新提交，冲突时以代码与证据文档为准。
+> 尚未实现的能力（音频独占 / HDMI 直通 / 多声道 / 音画同步偏移、系统媒体按键 / 任务栏状态 / 多窗口、
+> Plex / SMB / 云盘媒体源）是路线图项而不是缺陷或未验证项，见
+> [windows/docs/ROADMAP-WINDOWS.md](windows/docs/ROADMAP-WINDOWS.md)。
 
 ### 已验证的能力（真实执行并观察通过）
 
@@ -129,26 +286,108 @@ MediaHub 的 **Windows 原生桌面客户端**：与 Android 版本共享同一�
 | 便携版构建（331.6 MB，可启动） | `CAPABILITY-MAP` 测试与交付表；MSIX / 代码签名 / 干净机安装仍未做 |
 | LGPL libmpv 引擎候选已实际构建（**尚未切换到产品**） | `windows/engine/lgpl/dist/` |
 | **诊断日志滚动落盘（W14）**：内存环之外，每条日志同时追加到 `%LOCALAPPDATA%\MediaHub\logs` 的 `mediahub-0.log`（最新）…`mediahub-4.log`；每文件 1 MiB、最多 5 个，轮转只发生在条目之间（一条日志永不跨文件），磁盘写失败只记 `LastError` 而不让应用崩；写入前统一经 `LogService.Redact`，`Export()` 头部多一行滚动目录 | `windows/docs/W14-DIAGNOSTIC-LOG-FILES.md`（9 例 + 四条负向对照 3/1/1/1 红、逐字节还原；本机 478/0；App 构建 0 警告 0 错误） |
+| **跨平台备份容器（W15）**：Windows 能写出 Android 能解的 `.mhbackup`（反向亦然）—— `MHBK` v2、PBKDF2-HMAC-SHA256 60 万次、AES-256-GCM（AAD 绑头参数）、`ciphertext‖tag` 与 Java `doFinal` 逐字节一致；来源/进度/收藏/偏好白名单，不含凭据；跨语言向量两份副本同哈希（8 条分类用例 + 双向密文复算）；**还原预览层（W16）**为纯函数零写入计划器（new / identical / conflict / orphan 四类裁决 + 中文逐行预览，冲突来源在 id 映射里给 null 防止越权写入） | `windows/docs/W15-CROSS-PLATFORM-BACKUP.md` |
+| **备份导出采集层（W17）**：电脑 → 手机 —— 把本机来源与有明确等价的偏好映射成对端能解的载荷；类型只认已知表（未知类型跳过并给原因，不猜），`backupId` 优先 `SyncSourceId`、缺失时按「类型|规范化地址|账号」派生稳定 `win-<16 hex>`；地址带 userinfo 或 `token`/`api_key` 等一律**拒绝而不是脱敏**；`LOCAL` 不带端点；偏好只导出三个等价字段（字幕字号因两端单位不同不导出）；本机观看进度按路径记录、无法映射到条目，**只计数不猜测**；超 1000 个来源拒绝而不截断 | `windows/docs/W15-CROSS-PLATFORM-BACKUP.md` §7（17 例 + 四条负向对照 2/1/1/2 红、逐字节还原；本机 1793/0） |
+| **备份命令行（W18）**：`MediaHub.BackupCli export` 把本机来源真正写成对端能解的 `.mhbackup`（目录/SHA-256/跳过原因/说明逐条打印），`import` 只输出还原预览、**默认不写盘**；口令只从环境变量读（缺省 `MH_BACKUP_PASSWORD`），`--apply` 在 W19 起才接受（见下一行）；退出码分 8 级（0/2/3/4/5/6/7/8）；两个新工程已进 `MediaHub.Windows.sln`（不进 sln 的工程 CI 不会编译）。本轮修掉的真实缺陷：预览侧原用 `SyncSourceId ?? ServerId` 当本机 id ⇒ 本机导出再预览会把自己判成「新增」并重复写入，现改为导出/预览共用 `DeriveBackupId` | `windows/docs/W15-CROSS-PLATFORM-BACKUP.md` §8（13 例 + 四条负向对照各 1 红、逐字节还原；本机 1806/0） |
+| **备份命令行落库（W19）**：`import --apply` 把「本机能表达的来源」与「有明确等价的偏好」写进 `settings.json` —— 写前留 `settings.json.bak-<时间戳>`、原子写（tmp → `File.Move`）、同一份备份第二次执行输出「没有需要写入的变更」且逐字节不动；合并模式同源保本机、冲突跳过，替换模式原地更新并保留 `ServerId`；`PLEX`/`SMB`/`FN_NAS`/`LOCAL` 逐条跳过给原因；播放进度与收藏**不落库**（路径键 vs 条目键、收藏是服务端能力），理由随回执打印；`--apply` 缺 `--settings` ⇒ 退出码 2，坏 JSON ⇒ 8 | `windows/docs/W15-CROSS-PLATFORM-BACKUP.md` §9（applier 12 例 + CLI 17 例 + 四条负向对照各 1 红、逐字节还原；本机 1822/0） |
+| **WebDAV 备份上传（W20）**：`MediaHub.BackupCli upload --file <备份> --url <WebDAV 地址> [--user <账号>] [--mkdir]` 把容器 `PUT` 上远端（`application/octet-stream`、有账号发 `Basic`、60 s 超时）；失败折成稳定原因（认证/目录缺失/不接受/空间不足/服务端/超时/连不上），远端失败独立退出码 **9**（本地读文件失败仍是 8）；`--mkdir` 只在 409 时创建**最后一级**父集合再重试一次，多级不做猜测；远端口令只从环境变量读（缺省 `MH_WEBDAV_PASSWORD`，与备份口令分开） | `windows/docs/W15-CROSS-PLATFORM-BACKUP.md` §10（上传器 11 例 + CLI 3 例 + 四条负向对照 2/3/1/1 红、逐字节还原；本机 1836/0） |
+| **WebDAV 备份下载（W21）**：`download --url <WebDAV 地址> --out <备份文件> [--user <账号>] [--password-env <变量名>] [--max-bytes <字节>]` 一次 `GET` 把容器取回本机（先判地址零请求拒绝、`Content-Length` 预检、读中计数上限、`*.tmp-*` → `File.Move` 原子落盘；失败折成稳定原因，远端失败同样退出码 **9**）；取回后仍要 `import` 才落地；删除仍 NOT_IMPLEMENTED（列目录见下一行） | windows/docs/W15-CROSS-PLATFORM-BACKUP.md §11（下载器 12 例 + CLI 3 例 + 四条负向对照 2/1/1/1 红、逐字节还原；本机 1851/0） |
+| **WebDAV 备份列目录（W22）**：`list --url <WebDAV 目录地址> [--user <账号>] [--password-env <变量名>] [--all] [--json]` 一次 `PROPFIND`（`Depth: 1`，只读、不递归、不删除）把远端目录列出来；正文根元素必须是 `multistatus`（否则报 `Corrupted`，避免把 HTML 错误页当空目录）、名称优先 `displayname` 否则 `href` 末段百分号解码、`getlastmodified` 星期写错时丢星期重试；默认只列 `.mhbackup` 并提示 `--all`，远端失败同样退出码 **9** | windows/docs/W15-CROSS-PLATFORM-BACKUP.md §12（14 例 + 四条负向对照各恰好 1 红、逐字节还原；本机 1872/0） |
+| **WebDAV 备份删除（W23）**：`delete --url <WebDAV 文件地址> [--confirm] [--any] [--user <账号>] [--password-env <变量名>] [--json]`默认只预览、**零请求**（JSON `mode:"preview"`、退出码 0），`--confirm` 才先 `HEAD`（服务端不支持 HEAD 时退回 `PROPFIND` + `Depth: 0`）确认文件存在、再发 `DELETE`；只删 `.mhbackup`（其它文件要显式 `--any`）、不删集合、不递归；远端失败仍退出码 **9**，本地用法错误 2 | windows/docs/W15-CROSS-PLATFORM-BACKUP.md §13（18 例 + 四条负向对照各恰好 1 红、逐字节还原；本机 1890/0） |
+| **WebDAV 上传覆盖保护（W24）**：`upload … [--no-overwrite]` 给同名文件加刹车 —— 带 `If-None-Match: *` 的条件写，远端已有同名文件回 **412** 且不改远端（「远端已有同名文件，这次上传被拒绝」）；未开保护时的 412 单独映射为「前置条件失败」，两种口径不混；`--mkdir` 建目录后的重试 PUT 同样带条件头；默认行为仍是同名覆盖，远端失败仍退出码 **9** | windows/docs/W15-CROSS-PLATFORM-BACKUP.md §14（`BackupUploadTests` 21 例 = 原 14 + 7、四条负向对照各恰好 1 红、逐字节还原；本机 1897/0） |
+| **跨语言实文件证据（W25）**：电脑 `export` 真写出的 `.mhbackup`（2743 B，sha256 `0225ab7c…62666`）同一份字节落到两棵树，Android 与 Windows 各读一遍 —— 四行来源（含空白账号、无 `SyncSourceId` 的 `win-` 派生 id、`LOCAL` 无端点）、九段偏好里只带三对有等价物的字段、播放记录与收藏都为空；顺带修掉命令行 stdout 被重定向时按系统代码页 936 输出的缺陷（`Program.cs` 设 `Console.OutputEncoding` 为无 BOM UTF-8，负向对照删掉该行恰好 1 红） | windows/docs/W15-CROSS-PLATFORM-BACKUP.md §15（Android 6 例 + Windows 7 例 + 1 条负向对照；core:common 672/0/11、MediaHub.Tests 1904/0） |
+| **播放进度与收藏的写回去向（W26）**：`import` 不再只给一句「没有落库」——预览与 `--apply` 回执逐条说明每条记录的去向（`orphan` / `not-selected` / `local-path-key` / `server-api` / `unsupported-type`，稳定码 + 中文原因），并按类别汇总两行；`--json` 增 `writeOutlook` 与 `writeOutlookLines`。口径：Windows 观看记录按本机文件路径记账、备份按（来源, 条目）记账 ⇒ `LOCAL` 进度无法映射；Emby / Jellyfin 的进度与收藏归服务端、需登录后写回（本命令不执行网络写回）；末句改为「本命令不写」 | windows/docs/W15-CROSS-PLATFORM-BACKUP.md §16（9 例 + CLI 1 例 + 三条负向对照 2/3/2 红、逐字节还原；本机 1914/0） |
+| **服务端播放位置写回接口（W27）**：provider 层新增 `IProviderProgressWrite`（`ProviderHandle.ProgressWrite` 为 null 即不宣称可写），路由 `POST /Users/{uid}/Items/{id}/UserData`，请求体只有 `PlaybackPositionTicks`；返回**服务端随后报告的位置**而非请求值——回执带字段直接用、缺字段回读条目、仍无则 0（HTTP 200 只证明请求被接受，回声会虚报已保存）。mock 的保存口刻意不套 `MockResumeFloor`，并用「写被忽略」与「回执省略字段」两种模式钉住语义。口径：本层只是写口，还原层尚未接线、真服 SERVER_UNVERIFIED | windows/docs/W15-CROSS-PLATFORM-BACKUP.md §17（`ProviderPlaybackWriteTests` 6 例 + 三条负向对照 1/1/4 红、逐字节还原；本机 1920/0，sln 构建 0 错误） |
+| **手机导出 → 跨端读取的真文件证据（W28）**：Android 生产 `exportBackup` 真写出的 `.mhbackup`（3271 B，sha256 `d6612bc2…c68b7`）同一份字节落三处，Android 与 Windows 各读一遍；并在真 Room 上做「导出 → 清库 → 生产恢复 → 读回」往返（4 个来源 / 2 条播放进度 / 偏好逐项还原，白名单外两段保留本机）。收藏两侧都不导出，故 `FavoriteTotal=0`；Android 进度在 Windows 计划里全为 `server-api`（`local-path-key` 为 0），说明不会把服务端进度假写成路径键 | windows/docs/W15-CROSS-PLATFORM-BACKUP.md §18（Android 6 例 + 真 Room 2 例 + Windows 7 例；core:common 678/0/11、feature:settings 427/0、MediaHub.Tests 1927/0；零生产改动 ⇒ 无负向对照） |
+| **写回执行层（W29）**：W26 说明去向、W27 给出 provider 写口，中间缺「谁按逐条决定发请求、谁按服务端答案记账」的一层。抽象落在 `MediaHub.Backup`（`IMhBackupServerWriter` / `IMhBackupServerWriters` / `MhBackupWriteAnswer`），零 waste：执行层不引用 provider，将来 GUI 用 `ProviderHandle.ProgressWrite` / `IProviderFavorites` 适配。五种结果：`written`（服务端回报与请求一致）/ `server-did-not-store`（回报不同或没回报）/ `needs-login`（无会话，**请求没发**）/ `failed`（服务端拒绝、异常折成一句、空 id、负位置）/ `not-applicable`（非 server-api，原样保留分类原因）。CLI 预览与 `--apply` 各加一行汇总与 `writeback` JSON（attempts 逐条）。口径：本轮没有一条真写（CLI 只有 null 会话），App 侧适配器与入口未做 | windows/docs/W15-CROSS-PLATFORM-BACKUP.md §19（9 例 + CLI 1 例 + 三条负向对照 1/3/1 红、逐字节还原；本机 1937/0，sln 0 错误） |
+| **写回适配器：把抽象接到 provider 句柄（W30）**：W29 的 `IMhBackupServerWriters` 只认抽象；本轮新增独立工程 `windows/src/MediaHub.Backup.Providers/`（net10.0，只引用 `MediaHub.Backup` + `MediaHub.Providers`，`MediaHub.Backup` 保持 BCL-only），`MhBackupProviderWriters(Func<string, ProviderHandle?> resolve)` 按备份来源 id 找已登录句柄：解析不到 ⇒ 返回 null（执行层如实记 `needs-login`、请求不发），解析到 ⇒ 把 `ProviderHandle.ProgressWrite` / `IProviderFavorites` 适配成通道，服务端答案原样上交不回声。刻意边界：有句柄但没写口**不算**需登录（那会把「没有接口」说成「没登录」），而是 `failed` 并给出「这个来源没有保存播放位置的接口（provider 没有声明 ProgressWrite）」/「…没有收藏接口」。工程已并入 `MediaHub.Windows.sln`（映射 Any CPU）。口径：适配器可单测，但 App 侧未接线、无设置页入口 ⇒ 生产路径仍不写，真服 SERVER_UNVERIFIED | windows/docs/W15-CROSS-PLATFORM-BACKUP.md §20（6 例真 HTTP + 三条负向对照 1/1/1 红、逐字节还原；本机 1943/0，sln 0 错误） |
+| **句柄配对：备份来源对上本机已登录来源（W31）**：W30 的适配器要调用方自己给出「备份来源 id → ProviderHandle」；本轮把这一步做成可测的配对层 `windows/src/MediaHub.Backup.Providers/MhBackupHandleLocator.cs`。备份 id 与新机 `ServerId`（`emby:<remoteId>`）必然不同名 ⇒ 判据是**类型相同 + 端点地址相同**（scheme/host 小写、默认端口省略、末尾斜杠去掉）。四个出口：`matched`（唯一命中，交给真实写通道）/ `no-handle`（本机没这个来源 ⇒ 执行层 `needs-login`，请求不发）/ `address-mismatch`（有同类型来源但地址不一致 ⇒ 拒绝并说「地址不一致时不猜」）/ `ambiguous`（多个同地址或多个无地址候选 ⇒ 拒绝）。刻意不把后两者冒充成「没登录」——让用户去重登一个已登录的来源只会掩盖问题。备份无地址时回退「唯一的同类型来源」，两个以上则拒绝 | windows/docs/W15-CROSS-PLATFORM-BACKUP.md §21（9 例含一条 MockMediaServer 端到端，三条负向对照 1/1/1 红、逐字节还原；本机 1952/0，sln 0 错误） |
 
 ### 已知缺陷与未验证项
 
-- **进度回写的服务端语义**：中断位置写入与「完全重启后恢复」已在 Jellyfin 12.2 与 Emby 4.10.x 实测；
-  但多客户端并发、快进后未达阈值等服务端判定细节未测。W4 记录的「中断恢复 FAILED」已更正为
+- **保屏（条目 104）只有 JVM 策略测试**：`KeepScreenOnPolicy` 的判定矩阵已单测覆盖，但真实熄屏行为取决于
+  系统屏幕超时与窗口标志，本地无法自动化；状态 `NOT_RUN`。验证条件：Xiaomi 14 Ultra（serial `123e243f`）
+  将「屏幕超时」设为 15 s，播放 ≥1 分钟不熄屏；暂停后 15 s 内正常熄屏；退出播放页后恢复系统行为。
+- **精确续播（条目 124）的实际起播位置未上真机**：EXO `SeekParameters` 与 mpv `hr-seek` 的映射有单测，
+  但「关闭时落在邻近关键帧、开启时精确到记录位置」及首帧耗时差异，需用关键帧间隔 ≥2 s 的夹具在真机逐项记录；
+  当前 `NOT_RUN`。验证条件：同一夹具分别在两种模式下从同一记录位置起播，记录 `positionMs` 与首帧耗时。
+
+- **进度回写的服务端语义**：中断位置写入与「完全重启后恢复」已在 Jellyfin 12.2 与 Emby 4.10.x 实测
+  （W8 S2 43/43：中断回写 304.33 s，完全重启后从 306 s 恢复）；W4 记录的「中断恢复 FAILED」已更正为
   **夹具片长低于服务端阈值**（`MinResumeDurationSeconds`=300 s），不是客户端缺陷。
-  W8-H 的无窗口闭环补上了「低于下限怎么处理」这一半：Jellyfin 12.2 丢弃 5% 以下，Emby 4.10.2 丢弃 **2% 以下**，
-  且两者都是**清零并移出续播列表**而不是忽略；阈值是按片长百分比而非绝对秒数（600 s 夹具上 1.99% 丢弃、2.00% 保留）。
-- **真服覆盖面是单机单实例**：Emby 与 Jellyfin 各只在隔离实例上验证一次；服务端版本差异会改变行为
-  （W8 验收途中 Emby 自行从 4.10.1.0 升级到 4.10.2.0），未做多版本矩阵。
-- **搜索**：多源搜索仅有模拟服务器与单测，服务端搜索接口未接入，真服路径未测。
-- **体验缺口与覆盖缺口**：「继续观看」卡片海报懒加载已修（W10；页面调用 `MediaCardViewModel.RequestPoster`，U1 P2.6 两服 PASS）；永久播放列表内拖拽排序仅单测覆盖（`NOT_RUN`）。
-- **NOT_RUN / IMPLEMENTED_UNVERIFIED**：HDR 与色彩管理（不声称任何 HDR 能力；杜比视界 `NOT_SUPPORTED`）、
-  硬件解码故障回退、全屏切换的截图确认、字幕样式（字体 / 字号 / 颜色 / 描边 / 位置 / 延迟 / ASS 覆盖）、
-  季 / 集导航的专项断言（U2 已在真服按季 / 集选中并播出）、图片缓存上限与磁盘 TTL、
-  TUN / VPN / PAC 出口一致性与 SOCKS 代理、真实第二 Windows 账户下的凭据库行为、
-  Intel / AMD / NVIDIA 硬件兼容矩阵。
-- **尚未实现**：音频独占 / HDMI 直通 / 多声道 / 音画同步偏移；系统媒体按键、任务栏状态、多窗口；
-  Plex / SMB / 云盘媒体源。
-- **W6 跨设备来源同步**（[PR #39](https://github.com/fwzm/MediaHub/pull/39)，stacked 在 `feature/windows-client` 上，仍为 Draft）：
+  续播下限有两层证据：真服侧 W8-H 在 Jellyfin 12.2 丢弃 5% 以下，Emby 4.10.1.0 与 4.10.2.0 丢弃 **2% 以下**，
+  且都是**清零并移出续播列表**而不是忽略，阈值按片长百分比而非绝对秒数（600 s 夹具上 1.99% 丢弃、2.00% 保留）；
+  本地侧 `ResumeFloorContractTests`（31 例，`windows/docs/W8-RESUME-FLOOR-CONTRACT.md`）把同一套判定写进模拟服务，
+  在无真服的 CI 里钉住，含「低于下限的上报会覆盖并清零既有位置」。「快进后未达阈值」在服务端侧与这条等价
+  （服务端只按上报位置判定），已由 W8-H `phase2-below-the-floor`（40% 之后报 1%）与上述 mock 契约覆盖；
+  播放器在 seek 后是否上报该位置没有专项断言，属 GUI 播放验收。
+  仍未验证（`NOT_RUN`，本地无法自动化）：**多客户端并发**（同一 item 两个会话同时上报时的「最后写入者赢」顺序）、
+  多用户可见性、HTTPS / 自定义端口、AudioBook / Book 跳过百分比判定的例外、片长恰为 300 s 的边界 —— 这些由服务端而非客户端决定，
+  mock 只能复刻已实测的规则，不能证明真服在并发下的行为。验证条件：真实 Emby 4.10.x 与 Jellyfin 12.2 各一隔离实例、
+  两个已登录会话、同一条 ≥300 s 夹具，入口 `pwsh -NoProfile -File windows/tools/acceptance/w8/headless-resume.ps1`
+  （该脚本当前只覆盖单客户端顺序，并发阶段尚未加入，所以状态仍是 `NOT_RUN`）。
+- **真服覆盖面是单机单实例，多版本矩阵只做了 Emby 两个补丁版**：Emby 与 Jellyfin 各只在隔离实例上验证，
+  单用户、单客户端顺序、明文回环；W8 §10 已把版本写进断言并复跑 —— Emby 4.10.1.0（隔离根 `D:\mh-servers410`）
+  与 4.10.2.0 各 `RESULT: 19 passed, 0 failed`，Jellyfin 12.2.0 同批全绿；负向 N1/N2 证明版本不符与安装根缺失会具名失败。
+  早期验收途中 Emby 曾自行从 4.10.1.0 升级到 4.10.2.0，因此 harness 现在用 `-DisableAutoUpdate` 关掉自动更新，
+  并把 `GET /System/Info/Public` 的版本字符串做成断言（只比字符串，不校验二进制哈希）。
+  仍未覆盖：Jellyfin 除 12.2.0 外的版本、Emby 的其它大版本、多实例与自定义端口（脚本默认 8096/8097，端口被占用时复用已应答实例）。
+  验证条件：官方归档经 `windows/tools/get-test-servers.ps1` 下载并记录 SHA-256，用隔离安装根逐版本跑
+  `pwsh -NoProfile -File windows/tools/acceptance/w8/headless-resume.ps1 -ExpectJellyfinVersion <v> -ExpectEmbyVersion <v>`；
+  当前状态：只跑过上述三个版本组合，其余组合 `NOT_RUN`。
+- **WebDAV 字符集只覆盖 Basic + 两条路径**：UTF-8 与「无 UTF-8 声明时的 ISO-8859-1 无损重试」已有 MockWebServer 用例，
+  但未在真实老 NAS 上验证；Digest / NTLM 等非 Basic 认证不在支持范围（会按认证失败处理）。
+  含 ISO-8859-1 无法表示字符的凭据遇到只认旧编码的服务器时不会降级重试——这是有意的 fail-closed，不是遗漏。
+- **搜索**：多源搜索已有模拟服务器与单测（`Search_sends_the_term_and_returns_only_matching_items` 断言 `SearchTerm=Star%20Wars` 与服务端过滤结果）；Emby / Jellyfin 共用的 `/Users/{id}/Items?SearchTerm=` 服务端搜索已接入。真服路径未测，验证条件是真实 Emby / Jellyfin 服务器；WebDAV / 本地源没有服务端搜索能力，按「不支持搜索」处理。
+  搜索历史已本地持久化（Room `search_history` 表：主键去重、重复搜索置顶、上限 20 条）；历史列表固定显示两行高度、超出滚动，长按单条删除；进入搜索页或再次选中搜索入口时聚焦输入框并弹出键盘。
+  上述历史与交互有 `core:database` / `feature:search` 的 JVM / Robolectric 用例覆盖（`--rerun-tasks --no-build-cache` 实测）；输入法是否真正弹出未在真机断言，属 `NOT_RUN`。
+- **体验缺口与覆盖缺口**：「继续观看」卡片海报懒加载已修（W10；页面调用 `MediaCardViewModel.RequestPoster`，U1 P2.6 两服 PASS）；永久播放列表拖拽排序已接线（`ListView.CanReorderItems` → `PlaylistStore.ReorderItems`，存储层与置换校验有单测），WinUI 拖拽手势本身仍需 GUI 验收（`NOT_RUN`；条件：Windows 客户端 + 至少 3 条目的播放列表）。
+- **NOT_RUN / IMPLEMENTED_UNVERIFIED（缺的是可判定的执行条件，其中 HDR 是产品边界而非缺陷）**：
+  - **HDR 与色彩管理**：产品边界 —— 不声称任何 HDR 能力，杜比视界 `NOT_SUPPORTED`；若将来要宣称，需 HDR 显示器 + HDR
+    素材的真机验收，当前 `NOT_RUN`。
+  - **硬件解码故障回退**：引擎使用 `hwdec=auto-safe`（`MpvPlayerOptions.HwDec`），`CurrentHwDec` 只是诊断读数，
+    没有可注入的故障钩子；要证明「硬解失败自动回软解」需在 Intel / AMD / NVIDIA 真机上制造解码失败，当前 `NOT_RUN`。
+  - **全屏切换的截图确认**：需 Windows 客户端窗口 + 真实显示器做 GUI 验收，当前 `NOT_RUN`。
+  - **TUN / VPN / PAC 出口一致性与 SOCKS 代理**：本地只覆盖 `NetworkPolicy` 的解析与句柄装配、回环桥接，
+    出口一致性（TUN 网卡、PAC 脚本、SOCKS 代理下的实际路由）需真实网络环境，当前 `NOT_RUN`。
+  - **真实第二 Windows 账户下的凭据库行为**：DPAPI 按用户隔离，需在同一台机器上建第二个 Windows 账户并登录，
+    当前 `NOT_RUN`（不改系统账户无法自动化）。
+  - **Intel / AMD / NVIDIA 硬件兼容矩阵**：需三类 GPU 真机，当前 `NOT_RUN`。
+- **已解决（2026-11-14，JVM 验证）**：清空播放记录与已缓存 / 本地内容的进度回显。
+  设置页新增「播放记录 → 清除播放记录」入口（单飞、幂等；空表返回 0，失败只提示不抛错），
+  `PlaybackProgressDao.deleteAll()` + `ProgressStore.clearAll()` 返回真实删除条数；
+  详情页通过新增的 `ProgressStore.get(serverId, itemId)` 回读本地快照，在服务器无 `UserData`
+  进度时（已缓存 / 本地内容）把主按钮显示为「继续播放 · mm:ss」并给出进度条，
+  页面 `ON_RESUME` 时刷新。`ProgressRepositoryClearTest`、`SettingsViewModelTest`、
+  `DetailViewModelTest`、`PlayerViewModelTest` 覆盖清空幂等、失败降级、详情回读、
+  以及无远端 `PROGRESS` 能力时本地快照仍回写。真机清空与详情回显为 `NOT_RUN`。
+- **已解决（2026-11-14，JVM 验证）**：缓存区间 seek 误报网络加载态、无扩展名 HLS 识别与 EXO 解析错误重试上限。
+  `PlaybackSpeedMonitor` 同时监听 `CacheDataSource`（`onCachedBytesRead`），`BufferingIndicatorPolicy`
+  在缓存读取期间抑制网络加载态（400 ms 宽限；网络速度 0 且缓存读取中显示「本地缓存」）；
+  `HlsContentDetector` 按 `Content-Type` 或 `#EXTM3U` 前缀识别，WebDAV 在容器未知时做一次
+  短超时 `Range` 探测（失败只退回 null，不阻断起播）；`Media3RateLimitBackoffPolicy` 给
+  `ParserException` / `UnrecognizedInputFormatException` 单独的次数预算，用尽返回 `C.TIME_UNSET`。
+  `BufferingIndicatorPolicyTest`、`PlaybackSpeedMonitorTest`、`HlsContentDetectorTest`、
+  `WebDavHlsProbeTest`、`Media3RateLimitBackoffPolicyTest` 覆盖（先红后绿：临时移除解析上限时
+  2 例失败，恢复后过滤套件 13/13 通过）。真机「缓存 seek 转圈」与无扩展名 HLS 起播为 `NOT_RUN`。
+- **已解决（2026-11-14，JVM 验证）**：画面比例记忆与首帧拉伸 / 跨内核字幕字号。新增
+  `VideoAspectMode`（自适应 / 填满 / 16:9 / 4:3）与 `VideoAspectMemory`（按 `serverId/itemId`
+  记忆、上限 200 条），播放器按视频真实宽高比布局（未知尺寸回退 16:9，不再铺满拉伸）；
+  Media3 字幕层与画面同尺寸，字号常量与 mpv 的 720p 基准共用 `SubtitleStyle.BASE_FONT_SIZE_AT_720P`。
+  `VideoAspectModeTest`、`VideoContentSizingTest`、`UserPreferencesStoreTest`、`PlayerViewModelTest`
+  覆盖模式循环、记忆序列化、尺寸计算与偏好恢复。真机首帧/字幕目视效果为 `NOT_RUN`。
+- **已解决（2026-11-12）**：季 / 集导航已从 `NOT_RUN` 移出。U2 的 P1.1 在真实 Emby / Jellyfin 上执行
+  「媒体库 → 库 → 剧 → 第 1 季 → S01E01 详情页与播放入口」，Jellyfin 侧 35/35；Emby 侧 W9 曾 35/35，
+  W12 复核产物中的 12 条失败均为窗口未到前台导致的非产品失败，详见
+  `windows/docs/W12-DOC-AUDIT.md`。
+- **已解决（2026-11-12）**：字幕样式（字体 / 字号 / 颜色 / 描边 / 位置 / 延迟 / ASS 覆盖）已从
+  `NOT_RUN` 移出。`MpvSubtitleStyleTests` 在无窗口的 libmpv 实例上逐项回读 `sub-font`、
+  `sub-font-size`、`sub-color`、`sub-border-size`、`sub-pos`、`sub-delay`、`sub-ass-override`，
+  并断言越界值在进入引擎前被钳制。
+- **已解决（2026-11-12）**：图片缓存的磁盘上限与磁盘 TTL 已从 `NOT_RUN` 移出。磁盘缓存抽成
+  `ArtworkDiskCache`，256 MiB 上限、30 天 TTL、覆盖写与清空后的计量、以及孤儿 `.tmp` 清理
+  由 `ArtworkDiskCacheTests` 覆盖；内存条目上限与在途去重仍无独立自动化证据。
+- **W6 跨设备来源同步**（[PR #39](https://github.com/fwzm/MediaHub/pull/39) 已于 2026-11-14 关闭、未合并；但 Windows 侧代码已在 `main` 上 —— PR #33 的合并 `c22f85a9`（第一父 `8826d9a1`）带入了 `windows/src/MediaHub.Sync`（93 个文件）、`windows/src/MediaHub.SyncCli` 与 `windows/tests` 的同步/配对/归档用例，随 windows-ci 一起执行；`windows/docs` 内没有 W6 证据文档，同步页 GUI 仍 `GUI_UNVERIFIED`）：
   契约层、配对载荷/状态机/传输层（回环）、双向增量与设备注册表、凭据迁移（DPAPI 重封）、加密离线归档、同步 CLI、
   同步页「预览 → 逐条审批 → 应用 → 推进基线」、基线落盘与重启幂等、已配对设备登记与指纹钉扎、
   已配对设备清单与「忘记」、同步 CLI 的 `baseline` / `pair` 命令组（离线查询与预览，
@@ -251,7 +490,39 @@ MediaHub 的 **Windows 原生桌面客户端**：与 Android 版本共享同一�
   （Android 侧的契约/规划/导入导出/配对契约/分块传输协议/「回环传输 → 导入闭环」已就位，
   协议与 Windows 逐字节对齐，见 `docs/android-source-sync-transfer.md`；Windows 端已有可选的传输对端认证
   （Windows W6-24 / Android W6-25，五个稳定码与帧格式两端同名同序）；TLS 1.3 与公钥指纹钉扎两端也都就位（Windows W6-26 / Android W6-29，四个 `tls-*` 码同名同序，Android 用 SPKI 而非整证书算指纹），并有与 Windows 真子进程的双向联调（W6-32，JSSE ↔ SslStream）；仍缺：跨机（非回环）的真实证据——Windows 的地址闸门已由 W6-51 显式放开（`--bind` 加 `--allow-non-loopback`，只接受单播字面量），但一台机器证明不了它，E1–E6 全 NOT_RUN，Android 的监听端也已有同形状的地址入口（W6-52：`sync.listen.host` + `sync.listen.allow-host`，只收单播字面量）；拨号侧（发送卡与「接收」卡）的同形状开关也在 W6-52b 里补齐（`sync.send.allow-host` / `sync.receive.allow-host`）（Android 发送端的投递确认已由 W6-46 补上、界面开关见 W6-48，但默认仍关闭）；Android 侧已有回环监听端（W6-34：`SourceSyncTransferListener` 只绑回环、可连续 accept，`SourceSyncListenerImportService` 把它接进导入闭环，Windows 的 `transfer send` 可以直接推到 Android 的监听端口，界面入口也已就位（W6-36：同步页的「接收（监听）」区块可以开一个回环监听、等一次发送，收到的信封只进预览、写入仍要逐条允许后再应用；今天 App 里没有证书下发通道，所以 TLS 开关如实禁用、只能明文）；Android 端也已对齐回执帧（W6-40：`receipt-*` 四码与 Windows 同名同序，监听端只在信封解码成功后回一个裸 `0x04` 字节、gate 在端点层，拨号端可等回执，默认关时线上字节与 W6-22 的冻结向量逐字节相等；界面还没有开关）；导入页的两张接收卡片按 W6-41 移到页面末尾，首屏保留「选择文件 → 预览 → 应用」主流程（此前它们被插在按钮行之前，把主流程挤出首屏，CI 的 visual-instrumentation 上两次 Android run 就红在这 6 例首屏可见性断言上）；Android 也已是发送端（W6-42：同步页末尾的「发送（Android → Windows）」区块把本机导出的信封推给 Windows 的 `transfer serve`，可选 TLS 指纹钉扎 / HMAC 认证 / 等回执，默认全关时线上字节与 W6-22 冻结向量逐字节相等；本层只补 5 个「还没拨号就拒」的码，其余码原样透传；在途发送可以取消（W6-49：新增 `SourceSyncSendLauncher` 只做 Job 记账、不持信封与口令，`sync.send.cancel` 按钮发送中才可用，取消后状态回到 Idle 且不产生任何失败码，释放单飞后可以立刻重发；真实 Socket 中途取消与真机按钮仍是 `NOT_RUN` / `DEVICE_UNVERIFIED`），Android → Windows 的发送方向也还没和真 CLI 对跑）；三张卡（接收 / 监听 / 发送）另有 47 例 instrumentation 证据（W6-44 的 19 例、W6-48 的 8 例、W6-49 的 6 例、W6-52 的 3 例、W6-53 的 3 例、W6-54 的 4 例与 W6-52b 的 4 例：W6-52 那 3 例钉住地址框与开关在树里可交互、表单逐字回传、监听中两者禁用且端口行写实际地址；这 3 例本机没有设备/模拟器可跑，设备结论待下一次 CI；W6-49 那 6 例钉住「发送中才启用取消按钮、点完回到 Idle、失败行不出现」；端口闸门与「TLS 无证书就禁用」、口令框的 Password 语义、失败行与成功行文案，以及「不滚动也看得见选择文件 / 预览」的首屏不变式；本机无设备，设备结论只来自 CI 的 API 32 / 36 模拟器；W6-48 的两个协议开关同样先 performScrollTo 再断言，关掉时不影响主流程首屏））。
-- **发布阻断**：见下节许可证；另有 MSIX / 代码签名 / 干净机安装 `NOT_RUN`（`SIGNING_BLOCKED`）。
+  **当前状态与解除条件**（残余项，均不是已知代码缺陷）：
+  - **二维码与扫码**：未实现；条件为「生成配对链接 → 扫码 → 与 `PairingLink.parse` 的结果一致」，可在 JVM 侧自动化，尚未排期。
+  - **设备登记跨重启持久化**：未实现（W6-70 已有读 / 列 / 忘记）；条件为「登记设备 → 重启 → 清单与指纹仍在」，属 Android 侧存储工作。
+  - **跨机（非回环）配对与真实局域网传输**：`NOT_RUN`；条件为两台设备在同一网段，Windows `transfer serve --bind <单播> --allow-non-loopback`
+    与 Android 监听端（W6-52）或反向拨号，把 E1–E6 全部跑一遍；单机无法证明，必须第二台设备或真机。
+  - **同步页 / 配对页 / 已配对清单 / Android 接收页的 GUI 证据**：`GUI_UNVERIFIED` / `DEVICE_UNVERIFIED`；
+    条件为人工在 Windows 客户端观察，以及 Android 真机或 CI 的 API 32 / 36 模拟器跑 instrumentation。
+  - **Android → Windows 真 CLI 对跑**：`NOT_RUN`；同机 Windows `SyncCli` 子进程对跑已由 W6-35 覆盖，跨机命令行对跑与上面的局域网条件相同。
+- **发布阻断**：许可证（见下节）未解决前不得正式分发；打包链路当前只有**未签名的便携 zip**，
+  MSIX / 安装器 / 代码签名 / 干净机安装全部 `NOT_RUN`，逐项条件如下：
+  - **代码签名**：`SIGNING_BLOCKED`，需受信任证书，且证书 Subject 必须与清单 `Publisher` 一致；
+    自签名只能做测试、用户需自行信任，不解除本项。
+  - **MSIX**：未实现（仓库内没有 `Package.appxmanifest`）；条件为先补清单与四段版本号，再在本机构建未签名包。
+  - **干净机安装**：`NOT_RUN`，条件为一台没有 .NET 与 Windows App Runtime 的干净 Windows 机器或快照。
+  - **便携 zip**：本机可从复制出来的目录启动；安装器 / MSIX 在缺少 Windows App Runtime 时的具体行为见
+    [windows/docs/licensing/PACKAGING.md](windows/docs/licensing/PACKAGING.md)。
+
+#### 服务器兼容与登录（2026-11-15 批次，Draft PR，未合并）
+
+- 已在本地门禁验证（`EXECUTED_PASS`，`--rerun-tasks --no-build-cache`）：服务器地址协议/端口自动识别；
+  Provider 错误码 → 中文文案（403 明确标注不是密码错误）；播放期 HTTP 403/404/429/5xx 结构化映射；
+  Emby/fnOS 续播读取（Resume 端点 404/405 按能力缺失处理）与退出前最终 Progress；
+  `RunTimeTicks` 标准/毫秒/秒三尺度归一（不可信值不显示）；反代子路径图片鉴权 scope；
+  外挂字幕 `S_TEXT/*` codec 别名与仅给 `DeliveryUrl` 的判定；首页/媒体库重复或缺失 id 的响应去重并转错误态；
+  SAF 访问异常统一转「重新授权目录」。
+- `NOT_RUN`（需外部条件，不得视为通过）：
+  - 真实 fnOS / Emby / Jellyfin 服务器的继续观看回写、Resume 读取与 403/404 行为：条件为可用测试服务器；
+    本批次只用 MockWebServer 与本地夹具，未访问任何真实服务器。
+  - 真实反代子路径（如 `https://host/custom`）图片加载：条件为部署一台带子路径的反代并观察是否仍 401。
+  - fnOS 真机跨设备续播、外挂字幕实际加载、授权失效设备上的 SAF 重新授权：条件为真机与真实目录授权。
+  - 缺 `PlaySessionId` 的兼容服：按 ADR-040 补充走 `mh-<uuid>` 末级兜底，服务端接受性待真实样本复核。
+- 已知残留：未处理真实服务器的转码/直连策略差异；媒体库「闪退」目前只收敛了重复/缺失 id 路径，
+  其它服务端畸形字段若仍触发 Compose 约束，需按新样本追加回归。
 
 ### 构建与测试
 
@@ -264,21 +535,40 @@ dotnet test  MediaHub.Windows.sln -c Debug
 
 CI 见 [`.github/workflows/windows-ci.yml`](.github/workflows/windows-ci.yml)：仅在 `windows/**` 变更时运行，
 与 Android 流水线互相独立（Windows 改动不会拖慢 Android 验证，Android 改动也不消耗 Windows runner）。
-（实测补充：workflow 申报的 `paths` 只含 `windows/**`，但在本 PR 上「只改 README 的提交」是否触发 CI 并不稳定 —— 11-06 的 `d65bcda`/`1d1456d2` 没有产生任何 run，11-08 的 `09c088a6` 与 11-09 的 `e02d0877` 则各触发 windows-ci + Android CI、`check-runs=4`；因此 PR 的必需检查以最近一次确实产生 run 的 head 为准。）
-截至 `e02d0877`：`MediaHub.Tests` **478** + `MediaHub.WebDav.Tests` **104** = **582 通过 / 0 失败 / 0 跳过**（windows-ci run **42650762907** 日志实测；`478 = 469 + 9`，由 W14 诊断日志落盘 9 例带来，此后 W35–W65 的都是文档/脚本门禁、未再加 C# 用例）
+（实测补充：workflow 申报的 `paths` 只含 `windows/**`，但在 PR #33 上（该 PR 已于 2026-11-11 合并）「只改 README 的提交」是否触发 CI 并不稳定 —— 11-06 的 `d65bcda`/`1d1456d2` 没有产生任何 run，11-08 的 `09c088a6` 与 11-09 的 `e02d0877` 则各触发 windows-ci + Android CI、`check-runs=4`；因此 PR 的必需检查以最近一次确实产生 run 的 head 为准。）
+截至 `7740c01f`（2026-11-12；其 `windows/` 子树与 `main` 当前 head `fecabdd5` 逐字节相同 —— `git diff --stat 7740c01f origin/main -- windows/` 为空，因此这是 `main` 上那棵树的真实测量；`windows-ci` 的 `push` 只接 `feature/windows-*`，`main` 上的合并不会触发它，`main` 分支的 run 列表里只有 Android CI）：`MediaHub.Tests` **1973** + `MediaHub.WebDav.Tests` **104** = **2077 通过 / 0 失败 / 0 跳过**（windows-ci run **43249334935** 日志实测：`MediaHub.Tests: total=1973 baseline=1959 failed=0 notExecuted=0`、`MediaHub.WebDav.Tests: total=104 baseline=104`、`combined tests=2077`；比 W6 分支合入前的 1952 多 21 例 —— 12 例来自 `1ebd9ee2` 的 `ArtworkDiskCacheTests`（磁盘缓存上限与 TTL）与 `699a1f34` 的 `MpvSubtitleStyleTests`，另 9 例的归属未逐条核对）
+（合并前的历史锚点：`e02d0877` 上 `478 + 104 = 582`，windows-ci run **42650762907**；`478 = 469 + 9`，9 例由 W14 诊断日志落盘带来，W35–W65 都是文档/脚本门禁、未再加 C# 用例）
 （469 = 438 既有 + 31 例续播下限契约；历史口径 542 = 438 + 104 曾在 PR #33 里写过）。
 这不是本地口径而是 CI 实测：`windows-ci` 现在把两个套件**分两步**跑并各自产出 trx，再按套件名断言下限
 （`MediaHub.Tests` ≥400、`MediaHub.WebDav.Tests` ≥100，`failed=0` 且 `notExecuted=0`）—— 此前 WebDav 套件虽然被构建、
 却从未被 `dotnet test` 指向，104 个用例在 CI 里长期空转（run 40019093231 起已修正，日志可见
 `MediaHub.Tests: total=438` / `MediaHub.WebDav.Tests: total=104` / `combined tests=542`；此后 `4238edc` 又给 `MediaHub.Tests`
 加了 31 例，CI 的 floor（≥400 / ≥100）因此仍有余量）。
-W6 分支上 `MediaHub.Tests` 为 **1952 通过 / 0 失败**（主线 478 = 438 基线 + 31 例续播下限契约 + 9 例 W14 诊断日志，加 W6 新增 1474：
+W6 分支（合并前）上 `MediaHub.Tests` 为 **1952 通过 / 0 失败**（当时主线 478 = 438 基线 + 31 例续播下限契约 + 9 例 W14 诊断日志，加 W6 新增 1474：
 W6-1…W6-14 合计 583（其中 W6-10 的接线 14、W6-13 的清单 UI 17），再加 W6-15 的 CLI 命令组 32、
 W6-16 的回环传输 34、W6-17 的双向编排 22，另加 W12b 的对抗性回归 66、W6-18 的 transfer 命令组 19、
 W6-19 的 presenter 35、W6-21 的 skip 语义 9、W6-20 的 `--root`/导出路径 18、W6-24 的传输对端认证 45、W6-26 的 TLS 与指纹钉扎 37、W6-30 的投递确认 19、W6-31 的恶意帧回归 36、W6-33 的传输卡片 presenter 29、W6-37 的回执帧与握手超时分类修正 35、W6-39 的同步页回执接线 27、W6-43 的回执控件与结果行 3、W6-50 的 `transfer serve` 预算 19、W6-51 的显式主机入口 40、W6-66 的归档默认名 3、W6-67 的跨语言文本边界 11、W6-68 的 8 MiB 上限 5、W6-69 的配对文本边界 10、W6-70 的配对设备登记 14、W6-71 的配对卡片与登记 21、W6-72 的同步基线契约与接线 22
-—— 上列明细是历史累计口径，逐项相加与总数有出入，勿据此反推；总数以 CI 实测为准（W6 分支 `b937e39c` 的 windows-ci run 41873260398：`MediaHub.Tests: total=1952` + WebDav `104` = **2056**；主线 `e02d0877` 的 windows-ci run **42650762907**：`MediaHub.Tests: total=478 failed=0 notExecuted=0` + `MediaHub.WebDav.Tests: total=104` = **582**）。
-> **CI 现状（截至 `e02d0877`）**：主干 `windows-ci` 全覆盖 success；主干 Android CI 在 `95fff582` 上首跑失败（visual-instrumentation API 32 的 `Run production visual paths on emulator` 报 `Error on ZipFile unknown archive`——装 Android Emulator 时下载包损坏，模拟器未起来 → `Require executed visual assertions` 退出码 1；同 run 的 API 36 为 success）——**已用重跑（attempt 2）证实为 CI 基础设施偶发失败：三个 job 全部 success，不是产品回归**。
+—— 上列明细是历史累计口径，逐项相加与总数有出入，勿据此反推；总数以 CI 实测为准（W6 分支 `b937e39c` 的 windows-ci run 41873260398：`MediaHub.Tests: total=1952` + WebDav `104` = **2056**；主线 `e02d0877` 的 windows-ci run **42650762907**：`MediaHub.Tests: total=478 failed=0 notExecuted=0` + `MediaHub.WebDav.Tests: total=104` = **582**；`main` 血统 `7740c01f` 的 run 43249334935：`total=1973` + `104` = **2077**（更早的 `3d95c1d8`/run 43201950250 为 `total=1961` + `104` = `2065`））。
+> **CI 现状（截至 `7740c01f`，其 `windows/` 与 `main` head `fecabdd5` 相同）**：`7740c01f` 上的 `windows-ci` 全部 job success（`main` 自身没有 windows-ci run，这是按树相同性借用的测量）；`main` head `fecabdd5` 的 Android CI run **45881609723** 的 attempt 2 三个 job 全部 success（attempt 1 因模拟器未起来、`Enforce visual instrumentation gate` 下游失败，重跑后通过）；主干 Android CI 在 `95fff582` 上首跑失败（visual-instrumentation API 32 的 `Run production visual paths on emulator` 报 `Error on ZipFile unknown archive`——装 Android Emulator 时下载包损坏，模拟器未起来 → `Require executed visual assertions` 退出码 1；同 run 的 API 36 为 success）——**已用重跑（attempt 2）证实为 CI 基础设施偶发失败：三个 job 全部 success，不是产品回归**。
 `MediaHub.WebDav.Tests` 的 104 例同样适用于该分支（见 [PR #39](https://github.com/fwzm/MediaHub/pull/39) 正文的验证表）。
+
+Android 侧（[`.github/workflows/android-ci.yml`](.github/workflows/android-ci.yml)）的单元门禁按模块、套件和方法核对。
+`verify-unit-tests.py` 要求所有有测试源码的模块产出实际报告；必需套件以工作流中的
+`--required-suite` 名单为准，`--require-complete-suites` 进一步核对各套件的全部测试方法。
+删掉套件、只执行一个方法或把必需用例跳过，均不能视为通过。
+
+2026-10-25 配对 TLS / 监听取消联合增量的本地强制回归：`core/common` **557**、
+`core/database` **186**、`feature/settings` **336**，合计 **1079 项通过、0 失败、0 跳过**。
+这是上述三个模块的范围，不能代替整个 Android 项目或真机验收。
+其中 23 项实际启动 Windows `SyncCli` 的互操作测试已运行；配对 TLS 的 13 项测试则使用
+本机受控 TLS 对端，不能替代完整的跨设备配对验收。
+详见 [本轮证据与边界](docs/reviews/pairing-tls-listener-integration-2026-10-25.md)。
+
+CI 在没有 Windows DLL 时，仅允许点名的 `SourceSyncTlsInteropTest`（11 项）和
+`SourceSyncListenerInteropTest`（12 项）按环境条件跳过，且必须出现在报告中；其他单元测试
+的跳过仍是失败。API 32 / 36 的仪器测试单独核对实际 checkout、报告哈希和必需方法，
+包括配对拉取、地址展示与监听取消的全部 25 项界面断言。当前提交的 CI 状态以对应运行
+及其原始证据为准，不能沿用其他提交或分支的绿灯。
 
 Android 侧（[`.github/workflows/android-ci.yml`](.github/workflows/android-ci.yml)）的单元门禁同样按**名字**断言，
 不是「打印了 PASSED 就算过」：`verify-unit-tests.py` 除要求每个有测试源码的模块都真跑过之外，还用
@@ -323,6 +613,12 @@ W6-23 新增的 `core/database` 套件 `SourceSyncTransferImportTest`（19 例�
  跨端删除步骤（W6-88：W6-87 让删除链第一次有了真库证据，但 `SourceSyncSourceRemover.removeSource` 返回的是 Boolean，`ServerSourceSyncRemover` 把链上任何异常折成 `false`，回执里只剩一句 `local-source-remove-failed` —— 八步清理里哪一步断掉、凭据清没清、该重试还是去来源页手动删，用户一条都拿不到。本轮把「本址没有这条来源」与「链中途失败」先分开（`sealed interface SourceSyncRemoveOutcome { Removed / Missing / Failed(reason) }`，Missing 不算故障不报警），再给失败加步骤：`RemoveServerUseCase` 八步各包一层 `runStep`，失败抛 `RemoveServerFailedException(step, cause)`，remover 翻成 `local-source-remove-failed:<step>`，结果页再用 `removalStepLabel` 翻成「卡在『清播放会话』这一步，凭据可能还在」。八步码表 `SourceSyncRemovalStep` / `SourceSyncRemovalCodes` 放在 `core:database`：写码方在 `feature:server`、翻译码方在 `feature:settings`，两个模块各存一份码表早晚会漂；`AndroidSourceSyncService` 里四个既有常量名改成引用这张表，名字不动、既有测试零改动。
   用例：`core/database` 240 → 242（步骤码原样带出、Missing 与 Failed 不混）、`feature/settings` 404 → 406（步骤码翻人话、八步中文名全覆盖且互不相同）、`feature/server` 36 → 40（`ServerSourceSyncRemoverTest` 七例重写 + 新文件 `RemoveServerUseCaseStepsTest`：第八步抛错时前七步真的做完了、第四步抛错时后四步一个没动）。本机四模块 `core/common` 660 / `core/database` 242 / `feature/settings` 406 / `feature/server` 40 = **1348** 例全绿，C# 未动（**1656 通过 / 0 失败**）；`--required-suite` 仍 **60**（`feature/server` 不在门禁名单内，新例计入 `uniqueTests` 2436 → 2444）；三条负向对照全红并逐字节还原（remover 把步骤码换成固定码 ⇒ 2 红；core 的 Failed 分支改回固定码 ⇒ 1 红；`removalStepLabel` 不查表 ⇒ 2 红）。仍未做：Robolectric 仍是内存库、Windows 侧删除链无步骤粒度、删除链若加第九步码表不会编译报错（只能靠文档口径）、真实两机与真机 instrumentation 仍 NOT_RUN / DEVICE_UNVERIFIED。
 同一块版面还差一步：W6-89 结果页「已写入」区只列标题，而同页「保留未应用」区与「被拒」区都是「- 标题（身份）· 原因」，用户核对不了究竟写进了对端哪条来源；且同一个桶在结果卡 `planLine` 里叫「放行 / 忽略」、在桶标题与预览页 `summaryLine` 里叫「可导入 / 已忽略」。W6-89 把两处一起收：①`SourceSyncImportCopy.bucketWord`（可导入 / 需确认 / 已忽略 / 暂不支持）成为唯一词表，`titleOf` 与 `planLine` 都走它（「放行 / 忽略」在界面词汇里退役）；②「已写入」区改用 W6-81 就有的 `appliedSources`（远端身份 → serverId）逐条渲染 `writtenLine`＝「- 标题（身份）」、身份 trim 后为空只给标题（不编造），`writtenHeader` 在 0 条时返回 null 让整块消失（不写「已写入 0 条」）。用例：`feature/settings` 406 → 408（三处同词且不含旧词 1 例；写入区逐条身份、空名单整块消失 1 例），`androidTest` 改断言（`sync.apply.written` tag + 逐条文案），`SourceSyncApplySummary.appliedTitles` 整字段退役。本机四模块 `core/common` 660 / `core/database` 242 / `feature/settings` 408 / `feature/server` 40 = **1350** 例全绿，C# 未动（**1656 通过 / 0 失败**）；`--required-suite` 仍 **60**（新例计入 `uniqueTests` 2444 → 2446）。三条负向对照全红并逐字节还原（`writtenHeader` 恒 null ⇒ 1 红；`writtenLine` 丢身份 ⇒ 1 红；`planLine` 改回旧词 ⇒ 3 红）。首次 exact-SHA CI 时两条 visual-instrumentation 红在同一新用例的 `assertDoesNotExist` 上：它拿「无身份条目本来就只给标题」当反例；已改成断言有身份的那一条不带旧样式、无身份的那一条按行为声明，红→修见 §58.6。第二次 exact-SHA CI 仍红在同一处：新用例在同一个 `@Test` 里 `render` 两次，模拟器抛 `IllegalStateException: Cannot call setContent twice per test!`（本机只编译、看不出这类运行期约束）；已拆成两例（写入区逐条身份 / 空名单整块消失），instrumentation 每 job 136 → **137**，红→修见 §58.7。仍未做：Windows 侧结果页仍只有计数、没有逐条身份区，跨设备真实核对与真机 instrumentation 仍 NOT_RUN / DEVICE_UNVERIFIED。
+W6-90 把 W6-89 留下的那半补上：Windows 结果页也逐条列出「已写入」并按对端身份标注。缺口是写入路径只带回四个计数（`SourceSyncApplyReport`），而计划层 `SourceSyncImportEntry` 一直带着 SyncSourceId / ServerId / DisplayName——写入器把记录写进本地来源时，对端身份在回执里断了。本轮新增 `SourceSyncWrittenSource(syncSourceId, serverId, displayName, action)`：`SourceSyncImportRound.ApplyAsync` 在每次成功写入后按写入顺序追加一条（被拒写入不进清单），`SourceSyncWriteOutcome.Written` 增 serverId 参数，`ServerManager.RemoteSourceOutcome` 增第四字段把创建/接管产生的本机 id 交回来；`SourceSyncWrittenText.Header/Line` 是唯一文案来源（0 条返回 null 让整块消失、标题或身份缺失不编造、删除行带「 · 已从本机移除」后缀——Windows 真会删除，Android 明确拒绝 `local-delete-not-supported`）；结果页新增 `sync.apply.written.header` / `sync.apply.written.list`，由 presenter 的 `WrittenHeader` / `WrittenRows` 驱动。用例：`MediaHub.Tests` 1656 → **1663**（写入顺序+身份+标题+行文案 1 例、0 条 header null 1 例、缺一半不编造+删除后缀 1 例、被拒写入不进清单 1 例、本机 id 覆盖 1 例、presenter 逐条身份 1 例、空回执 1 例），App 工程 **0 警告 0 错误**；四条负向对照全红并逐字节还原（header 恒 null ⇒ 2 红、回执不回传 Written ⇒ 3 红、标题丢 ⇒ 1 红、Line 丢身份 ⇒ 4 红）。Android 侧零改动（`uniqueTests` 2446 不变）。仍未做：Windows 结果页的真实 GUI 呈现仍 **GUI_UNVERIFIED**（需要用户授予空闲窗口），跨设备真实核对与真机 instrumentation 仍 **NOT_RUN / DEVICE_UNVERIFIED**。
+W6-91 把 Windows 答案的另一半补齐：结果页给「未写入」逐条原因。缺口是回执里被拒写入只并进 `Withheld` 计数（`SourceSyncApplyReport` 只有四个数）——用户读得到「保留未应用 1 条」，读不到是哪条、为什么。本轮新增 `SourceSyncRefusedSource(syncSourceId, displayName, action, reason)`：`ApplyAsync` 的 else 分支（写入器返回 `Refused`，或抛 `IOException` / `UnauthorizedAccessException` / `InvalidOperationException` 被折成 Refused）按写入顺序收集，`SourceSyncApplyReport.Refused` 与 `Written` 按构造互斥；原因不是码而是写入器自己的句子（`ServerManager.RemoteSourceOutcome` 的「Windows 暂不支持该来源类型：smb」「本机没有这条来源，已跳过」等），所以这一侧不建码表，但保留 Android 那条硬规则：绝不返回空串——空原因回退成「写入器没有说明原因」，避免「- 标题（身份） · 写入 · 」这种半句话。`SourceSyncRefusedText.Header/Line` 是唯一文案来源（0 条返回 null 让整块消失、标题或身份缺失不编造、写入/删除/接管/更新四种动作词、两者都缺给「（未知身份）」）；结果页新增 `sync.apply.refused.header` / `sync.apply.refused.list`，由 presenter 的 `RefusedHeader` / `RefusedRows` 驱动。用例：`MediaHub.Tests` 1663 → **1669**（逐条原因含动作词 1 例、0 条 header null + 缺一半不编造 + 空原因整句 1 例、写入器抛异常也进同一名单 1 例、写入/未写入两名单互斥 1 例、presenter 逐条 1 例、空回执 1 例），App 工程 **0 警告 0 错误**；四条负向对照全红并逐字节还原（`Header` 的「未写入」改「已写入」 ⇒ 2 红、回执 `Refused = []` ⇒ 4 红、`Line` 丢原因 ⇒ 3 红、空原因不回退整句 ⇒ 1 红）。Android 侧零改动（`uniqueTests` 2446 对照不变）。仍未做：被 gate 永久扣住的条目在 Windows 仍只在计数里（Android `withheldEntries` 的对等物未移植）；结果页真实呈现仍 **GUI_UNVERIFIED**（需用户授予空闲窗口），跨设备真实核对与真机 instrumentation 仍 **NOT_RUN / DEVICE_UNVERIFIED**。
+W6-92 把「保留未应用」的另一半也摊开：Windows 结果页此前只让**写入器拒写**逐条可见（W6-91），被审批闸门**永久扣住**的条目（带凭据、未知来源类型、Windows 不支持——点多少次「允许」都不会写）仍只出现在计数里。本轮新增 `windows/src/MediaHub.Sync/SourceSyncWithheldSource.cs`：`SourceSyncWithheldSource(syncSourceId, displayName, reason)` + `SourceSyncWithheldText.Header/Line/Reason`，区头沿用 Android W6-83 的原句「保留未应用 N 条（扣住，点允许也不会写）」且 0 条返回 null；行是「- 标题（身份） · 原因句」，标题或身份缺一只给一半、两者都缺给「（未知身份）」。原因句不另造一套词——`Reason` 直接调 `SyncApplyPresenter.DescribeGateReason`，与结果行「不可应用：…」是同一句（空码回「对端没有说明原因」，未知码原样带出）。`SourceSyncApplyReport` 增 `WithheldEntries`：**只收闸门扣住的那一半，与 `Refused` 按构造互斥**，两清单相加正好等于 `Withheld`（闸门扣住 + 写入器拒写，口径不变）；结果页新增 `sync.apply.withheld.header` / `sync.apply.withheld.list`，位置在「已写入」区之上（与 Android 结果页顺序一致）。用例：`MediaHub.Tests` 1669 → **1674**（闸门扣住逐条含原因 1 例、0 条 header null + 缺一半不编造 + 空码/未知码 1 例、两清单互斥且相加等于计数 1 例、presenter 逐条 1 例、空回执 1 例），App 工程 **0 警告 0 错误**；四条负向对照全红并逐字节还原（区头词改「已写入」 ⇒ 3 红、回执 `WithheldEntries = []` ⇒ 3 红、`Line` 丢身份规则 ⇒ 3 红、原因不回退整句 ⇒ 3 红）。Android 侧零改动（`uniqueTests` 2446 对照不变）。仍未做：Android 的「下一步」出口（W6-84 复制身份 / W6-85 预览页出口）在 Windows 侧没有对等物；结果页真实呈现仍 **GUI_UNVERIFIED**（需用户授予空闲窗口），跨设备真实核对与真机 instrumentation 仍 **NOT_RUN / DEVICE_UNVERIFIED**。
+W6-93 把扣住条目的另一半补齐——**出路**：W6-92 已经让「被闸门扣住」的条目标逐条可见，但只给原因，用户知道为什么写不进去，却不知道下一步干什么、也没法把对端身份拿走。本轮新增 `windows/src/MediaHub.Sync/SourceSyncWithheldSource.cs` 里的 `SourceSyncWithheldText.NextStep(code)`（唯一出口，与 Android `nextStepOfCode` 同一张码表、逐句同文：`secrets-require-approval` → 在对端把凭据清空后重新导出信封或在本机手动新建同样的来源；`not-supported-on-windows` → 等本机版本支持这种来源类型，再点几次允许也不会进来；`unknown-source-type` → 两端升到同一版本后重新导出信封；`same-revision-different-content` → 两端版本号相同内容不一致，本页一律不放行，先手工对齐；`ambiguous-` 前缀 → 本机有多条来源指向同一身份，先删掉多余的再导出；**未知码返回 null，不编建议**），以及 `Rows(entries)`：`SyncApplyResult.WithheldRows` 从纯字符串清单升级为 `SourceSyncWithheldRow`（`Text` / `NextStep` / `CopyText` / `CanCopy` / `CopyLabel`）（W6-95 起提升为两条清单共享的 `SourceSyncCopyRow`，见下方 W6-95 段），行仍是「- 标题（身份） · 原因」，出路带 `SystemFillColorCautionBrush` 提色、空串自然不渲染。结果页 `sync.apply.withheld.list` 加 `ItemTemplate`：右列 `Button Content="{Binding CopyLabel}" IsEnabled="{Binding CanCopy}" Tag="{Binding}"` + `AutomationId sync.apply.withheld.copy`，点击与既有 `OnCopyCodeClick` 同一套（`DataPackage.SetText` + `Clipboard.SetContent`，成功提示「来源身份已复制」，`COMException`/`InvalidOperationException` 折成警告条）；`CopyText` 只可能是 trim 后的对端身份，**不会拿标题充数**，没有身份时按钮显示「无身份可复制」并禁用（App 工程没有 Converter，禁用态用 `IsEnabled` 绑布尔——这是既有范式）。用例：`MediaHub.Tests` 1674 → **1678**（码表覆盖全部扣住码且未知码不外推 1 例、每行同时带出路与可复制身份含两侧 trim 1 例、无身份的行说「无身份可复制」而不是编 1 例、presenter 侧逐条与空回执 2 例），App 工程 **0 警告 0 错误**；四条负向对照全红并逐字节还原（未知码编「稍后再试」 ⇒ 3 红、复制内容改标题 ⇒ 4 红、行丢出路 ⇒ 3 红、按钮永不禁用 ⇒ 2 红）。Android 侧零改动（`uniqueTests` 2446 对照不变）。仍未做：预览页条目仍只有 `BlockReason`、没有出路（Android W6-85 的对等物）；结果页真实呈现仍 **GUI_UNVERIFIED**（需用户授予空闲窗口，真窗口里没点过那个按钮），跨设备真实核对与真机 instrumentation 仍 **NOT_RUN / DEVICE_UNVERIFIED**。
+W6-94 把预览页最后一条对等物也补齐——**预览条目自己的出路**：W6-93 已经让被扣住的条目在结果页有出路与复制身份，但用户是在预览页逐条做决定的，那一页每行只有 `BlockReason`（且只对「永不允许」的行给原因句），看完原因仍不知道下一步干什么（Android W6-85 早已在预览条目上给出路）。做法不是再抄一份码表，而是把 W6-93 的码表搬到两处共用的位置：`SyncApplyPresenter.NextStep`（与 `DescribeGateReason` / `DescribeBlockReason` 同处，presenter 是措辞的唯一出口），`SourceSyncWithheldText.NextStep` 退化为一层委托（方法体只剩 `=> SyncApplyPresenter.NextStep(code);`），预览行 `SyncApplyRow` 新增 `NextStep`、`BuildRow` 用 `item.Reason` 查同一张表；视图层 `ApplyRow` 记录加一个 `string NextStep`，`ReloadApplyRows()` 映射后在预览卡片里多一个 `TextBlock`（`AutomationId sync.entry.next.step`、取证色 `SystemFillColorCautionBrush`，空串自然不渲染）。判据仍是「编建议比不说更害人」：未知码返回 `null` → 空串 → 不渲染，且**没有任何一处为一个码写出两句话**——一条用例专门钉「表只有一处」（八个输入逐条断言两个入口返回值相等，并单独断言未知码与 `null` 都返回 `null`）。用例：`MediaHub.Tests` 1678 → **1680**（预览行按码给出路且其余行不外推 1 例、表只有一处不漂移 1 例），App 工程 **0 警告 0 错误**（XAML 编译通过）；四条负向对照全红并逐字节还原（预览行不查出路 ⇒ 1 红、未知码编「稍后再试」 ⇒ 5 红、委托恒 `null` ⇒ 5 红、预览行查错码 ⇒ 1 红）。Android 侧零改动（`uniqueTests` 2446 对照不变），主树与 PR #33 未动。仍未做：两个次构造器 `SourceSyncTransferImportService(service)` / `SourceSyncListenerImportService(service, listener)` 仍绑旧 `importEnvelope`（仅测试可达）；设备解绑后的界面确认态；Windows 删除链补真 SQLite 证据；预览与结果页真实呈现仍 **GUI_UNVERIFIED**（需用户授予空闲窗口），跨设备真实核对与真机 instrumentation 仍 **NOT_RUN / DEVICE_UNVERIFIED**。
+W6-95 把拒写清单缺的那一半补齐，并把两条保留清单合成一种行形状：结果页「未写入」区（W6-91 只有「- 标题（身份）· 动作 · 原因」这些**字**）现在每行右侧有一个「复制身份」按钮（`sync.apply.refused.copy`），载荷是 trim 后的对端身份，**绝不用标题充数**；没有身份的行显示「无身份可复制」并禁用（App 无 Converter，禁用态沿用 `IsEnabled` 绑布尔）。做法不是再抄一份行模型：新文件 `windows/src/MediaHub.Sync/SourceSyncCopyRow.cs` 定义唯一的行形状 `SourceSyncCopyRow`（`Text` / `NextStep` / `CopyText` / `CanCopy` / `CopyLabel`）与两个标签常量 `SourceSyncCopyText.CopyIdentity` / `NoCopyableIdentity`，扣住清单（W6-93）的 `SourceSyncWithheldRow` 整段搬进来、其 `CopyIdentity` / `NoCopyableIdentity` 退化为指向共享常量的委托（旧用例零改动），拒写清单的 `Lines(...)` 换成 `Rows(...)`；两条清单在 XAML 里绑定同一套 `ItemTemplate`、共用一个 code-behind 处理器 `OnCopyRowIdentityClick`（Tag 型别 `SourceSyncCopyRow`）。拒写行**故意不给「下一步」**——原因是写入器自己那句整话，用户能行动的是对端身份；Android 的拒写清单同样只有复制身份（W6-82/W6-85 的分工），本页多给一句建议就是编。用例：`MediaHub.Tests` 1680 → **1683**（拒写侧 2 例：逐条载荷 = trim 后身份、无身份行不进清单；两条清单同形状不可漂移 1 例；presenter 侧 1 例），App 工程 **0 警告 0 错误**；四条负向对照全红并逐字节还原（载荷改标题 ⇒ 4 红、无身份也可复制 ⇒ 2 红、拒写行编出路 ⇒ 3 红、扣住侧常量脱离共享标签 ⇒ 2 红；日志 `D:/mh-verify/w695-neg-*.log`）。Android 侧零改动（`uniqueTests` 2446 对照不变），主树与 PR #33 未动。仍未做：两个次构造器 `SourceSyncTransferImportService(service)` / `SourceSyncListenerImportService(service, listener)` 仍绑旧 `importEnvelope`（仅测试可达）；设备解绑后的界面确认态；Windows 删除链补真 SQLite 证据；结果页真实呈现仍 **GUI_UNVERIFIED**（需用户授予空闲窗口），跨设备真实核对与真机 instrumentation 仍 **NOT_RUN / DEVICE_UNVERIFIED**。
 跨端接收口（W6-96：缺口不在生产接线而在 API 形状 —— `SourceSyncTransferImportService` 与 `SourceSyncListenerImportService` 各留了一个以 `AndroidSourceSyncService` 为参数的次构造器，接口上等于写着「传一个服务进来就写库」。生产从未用过它（接收侧一直走 `SourceSyncImportGateways.acceptOnly()` + 预览页逐条允许后的 `applyRound`），但那个参数本身就是一条「一个参数绕过逐条审批」的路：只要有人这么接，收到的每条可写来源都会在用户看到预览之前落库，逐条审批变成装饰 —— 这条纪律从 W6-27 起在文档里写过六遍，本轮把它变成编译期约束。两个次构造器已删除，接收口现在只认 `SourceSyncImportGateway`；两处旧测试接线改成手写的 `writeThrough` / `writeThroughServiceOver` 网关并注明这是「被删掉的对照」。
   用例：新文件 `SourceSyncReceiveWiringTest` 3 例 —— 对照组（同一封黄金信封经手写写库网关确实落两条，证明零写入断言不是空信封也绿）、生产网关（acceptOnly 收同一封信封零写入且 `deviceId` / `snapshotId` / 内容指纹与信封原文都回传）、结构断言（两个接收类的 `declaredConstructors` 里没有任何参数能吃 `AndroidSourceSyncService`，把「不要再接回来」从纪律变成红灯）。新套件不在 60 个钉住名录里，由 `--require-complete-suites` 逐个方法核对。
   本机四模块 `core/common` 660 / `core/database` **245**（242 → +3）/ `feature/settings` 408 / `feature/server` 40 = **1353** 例全绿，C# 与 Windows 侧本轮零改动（**1683 通过 / 0 失败**，W6-95 的 `087ca919`）；新例计入 `uniqueTests` 2446 → **2449**；四条负向对照各自变红后逐字节还原（A 给传输服务加回写库次构造器 ⇒ 1 红、B 给监听服务加回同样的构造器 ⇒ 1 红、C `acceptOnly` 不回显 `deviceId` ⇒ 3 红、D 接收口不回传信封原文 ⇒ 3 红）。仍未做：写入侧网关仍可由调用方手写（本轮只从生产 API 上拆掉载具，没窄化 `SourceSyncImportResult` —— 它被 5 个测试文件 40+ 处计数断言消费）；真实两机联调与真机 instrumentation 仍 NOT_RUN / DEVICE_UNVERIFIED。
@@ -337,12 +633,44 @@ W6-100：删除链失败也进日志。W6-88 的步骤码与 W6-98 的原因句�
   用例：`feature/server` 42 → **45**（第 4 步失败恰好一行 `[W][DATABASE] remove-server-failed:credentials | IOException: keyring unavailable`、八步全过恰好一行 `[I][DATABASE] remove-server-completed:<id>` 且无 W 行、异常消息里带 `token=Sup3rS3cret` 时该行含 `token=****` 不含明文）。本机四模块 `core/common` 660 / `core/database` 253 / `feature/settings` 410 / `feature/server` **45** = **1368** 例全绿，C# 与 Windows 侧本轮零改动（**1683 通过 / 0 失败**，W6-95 的 `087ca919`）；新例计入 `uniqueTests` 2461 → **2464**；四条负向对照各自变红后逐字节还原（A 删掉 warn 行 ⇒ 2 红、B 只交步骤码不交 throwable ⇒ 2 红、C `w` 降成 `d` ⇒ 2 红、D 删掉成功的 info 行 ⇒ 1 红）。仍未做：真实两机联调与真机 instrumentation 仍 **NOT_RUN / DEVICE_UNVERIFIED**。
  W6-101：同步一轮的汇总进日志。W6-98/W6-99 让「哪一条为什么失败」进了结果页，但「这一轮同步到底发生了什么」只活在界面内存里 —— 用户隔天说「昨天同步过，那边没变化」时，现场能拿到的只有当时那一屏。本轮把一轮的台账写进日志：`applyRound` 的两个出口各一行 —— 解码失败 `logger.w(LogTag.DATABASE, "sync-round-rejected:" + decoded.reason)`（只带稳定原因码，信封内容不转载）、一轮走完 `logger.i(LogTag.DATABASE, "sync-round-applied:device=… snapshot=… applied=… skipped=… withheld=… refused=… removed=…")`（六个计数与两个内部标识，与回执同源）；来源名、端点 URL、凭据片段一律不进，脱敏由 Logger 实现统一完成。`AndroidSourceSyncService` 构造加 `logger: Logger = StdoutLogger()`，`feature/settings` 补 `implementation(project(":core:logging"))` 并把 Hilt 注入的 `Logger` 经 `SourceSyncImportSession.production` 透传到服务，于是 logcat 与「诊断报告导出」的 LogBuffer 同时看得到这一行。
    用例：`core/database` 253 → **256**（成功一轮恰好一行且计数与回执一致 1 例 + 坏信封只有一行 warn 且无假消息 1 例 + 汇总行不含名字/地址/凭据 1 例）、`feature/settings` 410 不变。本机四模块 `core/common` 660 / `core/database` **256** / `feature/settings` 410 / `feature/server` 45 = **1371** 例全绿，C# 与 Windows 侧本轮零改动（**1683 通过 / 0 失败**，W6-95 的 `087ca919`）；新例计入 `uniqueTests` 2464 → **2467**（顺带把本节上方「门禁脚本本地口径合计」那处滞后的一行从 **2461** 修正到 **2467**：W6-100 的 3 例 + 本轮 3 例）；四条负向对照各自变红后逐字节还原（A 删掉 info 行 ⇒ 2 红、B 删掉 warn 行 ⇒ 1 红、C 汇总行拼来源名 ⇒ 2 红、D `applied` 写死 0 ⇒ 1 红）。仍未做：生产接线（Hilt → ViewModel → production → 服务）目前只有编译期保证与 core 层用例、App 内端到端证据未取（IMPLEMENTED_UNVERIFIED）；真实两机联调与真机 instrumentation 仍 **NOT_RUN / DEVICE_UNVERIFIED**。
+ W6-102：Windows 的一轮汇总日志也说出是对端哪一轮。Windows 侧早就有一行汇总（`_log.Info("sync", "已应用对端信封：写入 N 条，跳过 N 条，保留未应用 N 条；本机基线已更新/未变化（不含任何凭据）")`），但既没有对端与快照身份，也分不出「扣住」与「写入被拒」，还没有移除条数 —— 而这几行的措辞写在 App 层，`MediaHub.Tests` 不引用 `MediaHub.App`，等于零测试覆盖。本轮把措辞抽到 `windows/src/MediaHub.Sync/SourceSyncRoundSummary.cs` 的 `SourceSyncRoundSummaryText`（`Identity` / `InfoLine` / `WarnLine`；移除数由 `Written` 里 `Action == Delete` 数出，扣住与被拒分别读 `Withheld` 与 `Refused.Count`，不做减法），App 侧 `SourceSyncService.ApplyApprovedAsync` 只决定何时写、零条时不写 warn 行。汇总行固定为「已应用对端信封：对端 device-a · 快照 snap-1 · 写入 3 条 · 移除 1 条 · 跳过 1 条 · 保留未应用 3 条（扣住 2 · 写入被拒 1） · 本机基线已更新（不含任何凭据）」；身份缺一半只给另一半，两边都缺说「对端与快照未知」；来源名、端点 URL、凭据片段一律不进日志（安全不变式用例逐字钉住）。
+  用例：`MediaHub.Tests` 1683 → **1687**（逐字整句 1 例 + 安全不变式 1 例 + 缺身份不编造 1 例 + warn 只在扣住时出现 1 例），App 工程 **0 警告 0 错误**；四条负向对照全红并逐字节还原（身份被吞 ⇒ 3 红、扣住/被拒两计数写死 0 ⇒ 1 红、warn 永不触发 ⇒ 1 红、汇总行拼来源名 ⇒ 1 红）。仍未做：App 接线只有编译期保证与纯文本单测，端到端日志证据未取（IMPLEMENTED_UNVERIFIED）；Android 侧本轮零改动（`uniqueTests` 2467 未改动对照）；真实两机联调与真机 instrumentation 仍 **NOT_RUN / DEVICE_UNVERIFIED**。
+ W6-103：Windows 侧每条被拒写入也进日志（哪一条、为什么）。`SourceSyncImportRound.ApplyAsync` 把写入器异常折成 `Refused(error.Message)` 之后，路径上没有任何日志，只剩结果页与 W6-102 的计数；本轮给 `ApplyAsync` 加可选参数 `refusedSink`（`skippedIds` 之后、`cancellationToken` 之前），`else` 分支构造出那条 `SourceSyncRefusedSource` 后同步回调，异常路与 Refused 路汇入同一处（`Assert.Same` 钉住回调拿到的就是报告里那条）。措辞仍在 `SourceSyncRefusedText.LogLine`（`同步写入被拒：<身份> · <动作> · <原因>`，身份空→「（未知身份）」，原因空→「写入器没有说明原因」，**不拼标题/URL/凭据**），App 侧 `ApplyApprovedAsync` 只决定何时写 `_log.Warn`。`SourceSyncPeerRound` 转发改命名实参。
+  用例：`MediaHub.Tests` 1687 → **1691**（4 例），App 工程 **0 警告 0 错误**；四条负向对照全红并逐字节还原（Refused 不报 ⇒ 2 红、成功条目也报 ⇒ 2 红、`LogLine` 丢原因 ⇒ 1 红、`LogLine` 拼标题 ⇒ 1 红）。仍未做：App 接线只有编译期保证与 Sync 层单测，端到端日志证据未取（IMPLEMENTED_UNVERIFIED）；Android 侧本轮零改动（`uniqueTests` 2467 未改动对照）；真实两机联调与真机 instrumentation 仍 **NOT_RUN / DEVICE_UNVERIFIED**。
  W6-104：每条被拒写入与被扣住的条目都各留一行日志。W6-103 让 Windows 侧的「被拒」逐条进日志，Android 侧当时只有一轮汇总（`sync-round-applied:…withheld=…`）—— 一轮里是哪一条被拒、哪一条被扣住、各自为什么，事后都翻不到（界面会关、内存会回收）。本轮把两类逐条行都写进日志：`applyRound` 在汇总行之前先跑两个循环，`SourceSyncRefusal.logLine()` 出 `sync-entry-refused:<身份>:<动作>:<原因>`、`SourceSyncWithheldSource.logLine()` 出 `sync-entry-withheld:<身份>:<原因>`；身份为空写占位符 `no-identity`（不写空串），`causeMessage` 有意不进日志（外部异常措辞可能带路径）。固定语义：被拒在前、扣住在后、汇总行永远最后；两类都空时一行都不多写。坏信封出口仍只有原来那一行 warn，不逐条。
    用例：`core/database` 256 → **261**（被拒逐条且动作/原因齐 1 例 + 扣住逐条且原因各异 1 例 + 身份空写占位符 1 例 + 干净一轮只有汇总行 1 例 + 逐条行与汇总行一起过 D6 禁词 1 例；W6-101 的两条老用例按新契约收口：汇总仍恰好一行、D6 检查改跑每一行）、`feature/settings` 410 不变。四条负向对照 2 / 3 / 1 / 2 红。本机四模块 `core/common` 660 / `core/database` **261** / `feature/settings` 410 / `feature/server` 45 = **1376** 例全绿，Windows 侧本轮零改动（**1691 通过 / 0 失败**，W6-103 的 `0b23830e`）；新例计入 `uniqueTests`。
+ W6-105：Windows 侧每条被扣住的条目也各留一行日志。W6-103 补了「被拒」，但闸门扣住（`Withheld`：带凭据、未知来源类型、Windows 不支持的类型）仍只有结果页与汇总计数 —— `SourceSyncImportRound.ApplyAsync` 的 `gate.Withheld` 循环只构造行、没有日志出口。本轮给 `ApplyAsync` 加可选参数 `withheldSink`（`refusedSink` 之后、`cancellationToken` 之前），循环里 `withheldSink?.Invoke(withheld)`；措辞写在 Sync 层新 `SourceSyncWithheldText.LogLine(entry)`（固定句 `同步保留未应用：<身份> · <原因>`，身份空「（未知身份）」、原因空白「对端没有说明原因」、原因码走页面同一张翻译表，不含标题/URL/凭据），App 只在 `ApplyApprovedAsync` 接 `_log.Warn`。Android 侧 W6-104 的 `sync-entry-withheld:` 行与此对等（那边写码、这边写整句）。
+  用例：`MediaHub.Tests` 1691 → **1694**（3 例），App 工程 **0 警告 0 错误**；四条负向对照各 1 红并逐字节还原（去掉回调 ⇒ 1 红、已放行也上报 ⇒ 1 红、`LogLine` 丢原因 ⇒ 1 红、`LogLine` 用标题 ⇒ 1 红）。仍未做：端到端日志证据未取（IMPLEMENTED_UNVERIFIED）；Android 侧本轮零改动，`uniqueTests` 2472 为未改动对照；真实两机联调与真机 instrumentation 仍 **NOT_RUN / DEVICE_UNVERIFIED**。
  W6-106：监听（接收）路径的每一步都各留一行日志。`SourceSyncListenerController` 此前零 logger：开监听、收到谁的信封、为什么被拒、等一次连接是否被取消，全只活在 `SourceSyncListenState` 那一格 UI 状态里（卡片被覆盖、进程被回收即无从追问）。本轮新增 `SourceSyncListenLog` 集中固定句（`sync-listen-started:port=<n>:tls=<bool>` / `sync-listen-received:device=<身份|unknown-device>:receipt=<bool>` / `sync-listen-rejected:reason=<码>` / `sync-listen-failed:code=<码>` / `sync-listen-cancelled:count=<n>:reason=<码|transfer-cancelled>` / `sync-listen-stopped:port=<n>`），控制器加 `logger` 构造参数（缺省 stdout）与 `setFailed` / `setRejected` 两个助手，8 处 `Failed` 与 2 处 `Rejected` 赋值点全部改为经助手（状态与日志同一步）；口令、证书指纹、任务预算、信封正文、`message`、`detail` 与异常措辞一律不进日志，身份空写占位符 `unknown-device`。
    用例：`feature/settings` 410 → **418**（开监听一行 + TLS 变体 + 收信带 receipt=true + 身份空占位 + 拒收/失败各一码且细节不进日志 + 取消两次累计且幂等 stop 一行 + 拒绝启动只记码 + D6 口令/指纹/预算）。四条负向对照 7 / 1 / 2 / 1 红。本机 `feature/settings` **418 / 0**，Windows 侧本轮零改动（C# 1691 / 0 对照）；新例计入 `uniqueTests`。
+ W6-107：传输（接收/发送）路径的每一步都各留一行日志。`SyncTransferPresenter` 此前零 logger：监听开了没有、收到谁的信封、等一次连接是否被取消、发出去多少字节，全只活在状态槽与 outcome 里（界面一刷新、进程一退出即无从追问）。本轮新增 `SyncTransferLog` 集中固定句（`传输监听已开启：端口 <n> · TLS 1.3`／` · 明文`、`传输监听已关闭：端口 <n>`、`传输收到信封：<字节> 字节 · <帧> 帧`、`传输已发出信封：<字节> 字节 · <帧> 帧`、`传输接收失败：<原因码>`、`传输发送失败：<原因码>`、`传输等待被取消：没有收到信封。`、`传输发送被取消：对端是否收到无法确定。`），presenter 构造器加可选 `infoLine` / `warnLine` 两个 sink 与 `Receive` / `Send` 两个助手，把「写结局」与「写日志」合成一步（`PrepareReceive` 启动失败与成功、`ReceiveOnceAsync` 三结局、`SendAsync` 三结局、`StopReceiveAsync` 关闭行全部经此）；口令、指纹、host、URL、信封正文与 detail 一律不进日志；`AlreadyListening` / `AlreadyReceiving` / `NotListening` 三个无操作守卫与表单问题有意不记。页面 `SyncPage.xaml.cs` 把两个 sink 接到 `App.Services.Log.Info/Warn("sync", …)`。
+   用例：`MediaHub.Tests` 1694 → **1700**（开监听 + 关闭各一行且第二次 stop 安静 1 例、收到信封一行且字节/帧一致 1 例、取消只写取消行 1 例、真 `SilentPeer` 造 `delivery-unconfirmed` 只落 warn 1 例、两 presenter 真收发各一行且行内无 host/URL 1 例、带密钥传输两行不含口令与指纹 1 例）。四条负向对照 2 / 4 / 2 / 1 红。App 构建 **0 警告 0 错误**；主树本轮零改动（Android 侧 W6-106 已对照 `uniqueTests` 2480）。
+` W6-108：命令行 apply 也把「哪一条被拒、哪一条被扣住」报到 stderr。`transfer serve --apply` 与 `transfer roundtrip --apply` 的 `--json` 只给计数（`report` 段没有逐条被拒，写入器的异常消息没有出口），而 `SourceSyncPeerRound.ApplyAsync` 转发层在 W6-103/105 只补了 `cancellationToken`、两个 sink 被吞掉；本轮把转发补齐，CLI 新增 `Warn(string)` 把 `SourceSyncRefusedText.LogLine` / `SourceSyncWithheldText.LogLine` 写到 stderr（`warning: ` 前缀，与 `export` 警告同形），stdout 在 `--json` 下仍恰好一个文档。
+  用例：`MediaHub.Tests` 1700 → **1704**（真存储异常造被拒 1 例 + 未知类型被扣住 1 例 + 真 roundtrip 对端被扣 1 例 + 干净一轮无逐条行 1 例），App 工程 0 警告 0 错误；四条负向对照 1 / 1 / 3 / 4 红（D 让逐条行走 stdout，连既有 `Serve_KeepsAnUnknownSourceTypeWithheldEvenWithApply` 一起红）。仍未做：`import` 路径不在本轮范围；真实两机命令行对跑仍 **NOT_RUN**。
+ W6-109：`--json` 的 `report` 段也说出「哪一条被拒、哪一条被扣住」。W6-108 把逐条行放到 stderr 之后，脚本读的 JSON 仍只有计数；本轮给 `report` 加 `refused[]`（`syncSourceId` / `action` / `reason`）与 `withheldEntries[]`（`syncSourceId` / `reason`）两个恒在的数组（干净一轮为空数组），数据源就是结果页与 stderr 已用的 `SourceSyncApplyReport.Refused` / `WithheldEntries`，只带身份、不带显示名；`docs/cross-device/W6-18-TRANSFER-CLI.md` 的 `report` 字段表同步补齐。
+  用例：`MediaHub.Tests` 1704 → **1708**（被拒一行 1 例 + 被扣一行 1 例 + 干净一轮空数组 1 例 + 真 roundtrip 第一轮带对端被扣 1 例），一条负向对照 A 删 `refused[]` 2 红、B 删 `withheldEntries[]` 3 红、C 加 `displayName` 1 红、D 原因写成身份 1 红，快照逐字节还原；App 工程 0 警告 0 错误。仍未做：干跑仍无 `report` 对象（既有契约）、真实两机命令行对跑 **NOT_RUN**。
 W6-110：Android「导出诊断日志」出口。新增 `core/logging` 的 `DiagnosticsReport`（把内存日志环形缓冲渲染成一份报告：标题/生成时间/应用版本/设备/条目数 + `---- 日志 ----` + `---- 说明 ----`；**每行导出时再过一次 Redactor**，防有人绕过 `MemoryLogger` 直接塞原文）与 `feature/settings` 的 `DiagnosticsExportPort` / `FileDiagnosticsExportPort`（写 `cacheDir/diagnostics/mediahub-diagnostics-yyyyMMdd-HHmmss.txt`）、`DiagnosticsExportText`（按钮/进度/结果句）；设置页「已配对设备」下加「导出诊断日志」按钮（`diagnostics.export`）与结果行（`diagnostics.result`），Hilt 在 `AppModule` 提供出口，ViewModel 单飞（上一次还在跑时再点不叠加）。导出日志只记条目数与字节数，不记目录路径。
    用例：`core/logging` 24 → **32**、`feature/settings` 418 → **425**（4 条出口用例 + 3 条 ViewModel 用例）；四条负向对照 1 / 1 / 1 / 1 红（日志行不再二次脱敏 / 文件名忽略 zone / 日志行拼上路径 / describe 不脱敏）。本机两模块 **32 / 0** 与 **425 / 0**；`assembleDebugAndroidTest` 与 `:app:compileDebugKotlin` 均 BUILD SUCCESSFUL（本轮发现并修好：androidTest 也直接构造 `SettingsViewModel`，加构造参数要给它一个不点按钮的出口）。
+ W6-111：导出诊断日志的写盘路径搬进可测工程。Windows 侧按钮早有（`SettingsPage.xaml:93`），但渲染、命名与失败措辞全在 code-behind 里，而 `MediaHub.Tests` 不引用 `MediaHub.App`（WinUI 工程）⇒ 这条路 0 覆盖：报告没有应用版本/设备/条目数，失败还把异常原文贴到界面上；本轮新增 `windows/src/MediaHub.Net/DiagnosticsReport.cs`（`Render` / `Write` / `FileName` / `Describe` / `SuccessLine` / `FailureLine` + `WriteResult`），`LogService.Export()` 改为同一渲染器的薄壳并加 `Snapshot()`（锁内取副本），`OnExportLogClick` 只选目录与显示结果句；每条日志行与头部字段再过一遍 `LogService.Redact`，`bytes` 按 UTF-8 字节数记。
+  用例：`MediaHub.Tests` 1708 → **1717**（行序/二次脱敏/头部脱敏/文件名/写盘自洽/占位失败净化/空日志/Describe/导出同源 共 9 例），App 工程 0 警告 0 错误；四条负向对照 1 / 2 / 1 / 1 红。仍未做：界面人工确认与真实两机对跑仍 **NOT_RUN**。
+ W15：跨平台备份容器（Windows ↔ Android `.mhbackup` 互通）。用户口径变更：两机联调暂不做，同步改为本地/WebDAV 备份还原，且电脑与手机导出的文件必须互通。本轮先做容器层：新增零依赖工程 `windows/src/MediaHub.Backup`（crypto/envelope/DTO/URL 守卫/serializer 五文件），把 Android 的 `MHBK` v2 容器逐字节复刻 —— 关键是 Java `Cipher.doFinal` 的 `ciphertext‖tag` 布局与 .NET `AesGcm` 分开输出必须缝合，AAD 是 `magic|版本|算法|迭代数` 的稳定编码（头参数被改即解密失败）。跨语言向量由仓库外生成器产出（两份副本同 sha256，31 617 B），Windows 5 例 + Android 6 例互相解对方写的容器；三条负向对照 5 / 5 / 2 红，还原后逐字节相同。
+   用例：`MediaHub.Tests` 1726 → **1754**（备份容器 23 例 + 跨语言向量 5 例）、`core/common` 660 → **666**（对照 6 例）；仍未做：备份 CLI、设置页入口、还原计划器接线、WebDAV 上传（当前只读）。
+ W16：还原预览层（恢复计划器）。容器解出载荷之后，「里面的来源/进度/收藏落到本机时会发生什么」必须有可审阅的答案，而不是一按还原就写盘。新增 `windows/src/MediaHub.Backup/MhBackupRestorePlanner.cs`（387 行）：纯静态 `Plan(payload, localSources, strategy, localProgress)`，不读磁盘、不写字典、不改输入；身份判据对齐 Android `BackupRepository.compareIdentity` —— 类型只归大小写与首尾空白（不做别名猜测）、地址走 `NormalizeForIdentity`（保留显式默认端口、保留 query、丢 fragment）、`username` 序数比较（null ≠ ""）；合并模式下同身份 ⇒ `Identical` 且本机不旧于备份的进度/收藏走 newer-wins，身份不全等 ⇒ `Conflict` 且其下记录一律跳过，引用不存在来源的进度 ⇒ `Orphan` 并披露；替换模式覆盖已有且不做 newer-wins。与 Android 的唯一显式差异：冲突来源在 `IdRemapping` 里映射为 `null`（Android 恒等映射自身 id），防止调用方绕过裁决去写该来源。
+   用例：`MediaHub.Tests` 1754 → 预期 **1776**（计划器 22 例：19 Fact + 1 Theory 2 行）；四条负向对照 A 账号比较写死 2 红 / B 冲突映射回自身 id 4 红 / C 关掉 newer-wins 2 红 / D 可覆盖集合只取 Identical 1 红，快照 sha256 逐字节还原。仍未做：真正落库（settings.json / history.json / 服务端收藏）、备份 CLI、设置页入口、WebDAV 上传。
+  W17：Windows 导出采集层。手机 → 电脑此前只能「解密 + 预览」，电脑自己导不出对端可用的文件。新增 `windows/src/MediaHub.Backup/MhBackupExportCollector.cs`（267 行，零 NuGet）：`Collect(servers, preferences, skippedHistoryEntries, nowEpochMs, appVersion)` 纯函数，不读文件、不碰凭据、不加密；输入与 `settings.json` 的 `PersistedServer` 一一对应，输出 `Payload` 可直接交给 `MhBackupSerializer.Export`，并带 `SkippedServers`（名称 + 中文原因）与 `Notes`。设计取舍：未知类型跳过而不猜；`backupId` 用 `SyncSourceId`，缺失时按「类型|规范化地址|账号」SHA-256 派生 `win-<16 hex>`（同一来源跨次导出一致）；地址带 userinfo / `token` / `api_key` 一律拒绝（脱敏会让人以为备份里存了凭据）；偏好只导出默认倍速、自动下一集、播放信息浮层，字幕字号因两端单位不同不导出；本机观看进度只计数不映射（history.json 按路径、备份按条目，猜映射会把进度写错条目）；超过 1000 个来源抛异常而不静默截断。   用例：`MediaHub.Tests` 1776 → **1793**（采集层 17 例）；四条负向对照 A 跳过 URL 守卫 2 红 / B 不查重复 id 1 红 / C 不限倍速 1 红 / D 声明未知分区 2 红，逐字节还原。本轮踩到的工具陷阱：`fs.copyFileSync` 在 Windows 会保留快照旧 mtime，MSBuild 认为 DLL 仍最新而跳过重编译，导致还原后仍打旧二进制（2 条假红）⇒ 还原后必须 `utimesSync` 触碰或清理 `obj/bin`。仍未做：CLI 的 `--apply` 落库分支、设置页入口、WebDAV 上传。
+  W18：备份命令行。容器、采集层、预览层都在，但用户没有可执行的出口 —— 设置页入口属 GUI 层（需空闲窗口），命令行是没窗口时唯一能跑的一条。新增 `windows/src/MediaHub.BackupCli`（一行 `Run`）与 `MediaHub.Backup/MhBackupCliCommand.cs`（423 行）：`export` 读 `settings.json` / 可选 `history.json`，经采集层与容器写出文件，打印来源数、被跳过来源与原因、说明、字节数、SHA-256、包含段，并提示「备份不含密码或令牌，还原后需要重新登录」；`import` 解密后只调计划器打印预览，**不碰任何文件**。三条硬约束：口令只从环境变量读（`--password-env` 可换名，命令行参数会进 shell 历史）、`import` 默认只预览、`--apply` 报用法错误而不是接受后什么都不做。本轮抓到的真缺陷：预览侧本机 id 原用 `SyncSourceId ?? ServerId`，与导出侧的 `win-<16 hex>` 派生不一致 ⇒ 同一台机器导出再预览把来源判成「新增」，真还原会重复写入；修法是把派生提升为 `MhBackupExportCollector.DeriveBackupId` 单一入口，两侧共用并对 Url / UserName 做同样的 trim。   用例：`MediaHub.Tests` 1793 → **1806**（CLI 13 例）；四条负向对照 A 接受 `--apply` / B 去掉非备份文件退出码 / C 预览退回 `SyncSourceId ?? ServerId` / D 口令错映射成 Corrupted，各恰好 1 红，恢复后 13/0、逐字节相同。环境事实：本会话 `dotnet restore` 对任何工程都报 `Value cannot be null. (Parameter path1)`，故本机用 `--no-restore` + 已存在的 `obj/project.assets.json` 构建（sln 级 `-p:Platform=x64 --no-restore` 成功、0 错误；新工程 assets 由兄弟工程引导），CI 上的真 restore 会覆盖这一点。仍未做（W19 已补 `--apply` 落库）：设置页入口、播放进度/收藏落库、WebDAV 上传。
+  W19：备份命令行落库。W18 的 `import` 只会打印预览，用户看到「新增 3 个来源」却没有任何命令把它们写进本机。本轮新增 `windows/src/MediaHub.Backup/MhBackupRestoreApplier.cs`（296 行，零 NuGet）与 CLI 的 `--apply` 分支：计划器给出裁决，applier 只按裁决写「本机能表达的来源」与「有明确等价的偏好」——`New` 追加、合并模式 `Identical` 保本机、`Conflict` 跳过，替换模式原地更新并保留 `ServerId`；`PLEX`/`SMB`/`FN_NAS`/`LOCAL` 与无地址来源逐条跳过给原因。写入安全三条：写前留 `settings.json.bak-<yyyyMMdd-HHmmss>`（保留写入前原字节）、同目录 tmp + `File.Move(overwrite:true)` 原子写、同一份备份第二次执行输出「没有需要写入的变更：settings.json 逐字节未动」且不再生成 `.bak`；未知键原样保留，`settings.json` 不是对象/`Servers` 不是数组/JSON 坏了 ⇒ 退出码 8 且原文件不动。**明确不写**：播放进度（Windows 按文件路径记账、备份按「来源+条目」记账，缺映射）与收藏（服务端能力，需登录后写回），两条原因随回执打印，不假装恢复。   用例：`MediaHub.Tests` 1806 → **1822**（applier 12 例；CLI 13 → 17 例，旧的「`--apply` 一律拒绝」由新的落库用例替代）；四条负向对照 A applier 跳过 `New` / B `--apply` 不留底 / C 同源重复追加 / D 用法去掉 `--apply` 说明，各恰好 1 红，恢复后 `sha256` 与快照相等、全量复跑 1822/0。仍未做：设置页「备份与还原」入口、进度/收藏落库、WebDAV 上传、Android 反向对照。
+  W20：WebDAV 备份上传。S3 阶段 A 剩下的事项里，「把备份放到远端」是唯一既不需要 GUI 窗口、也不需要用户临时给凭据的一项；而仓库里的 WebDAV 客户端（`windows/src/MediaHub.Providers.WebDav/WebDavApi.cs`）是只读的（只有 PROPFIND / OPTIONS / range GET，零 PUT / MKCOL / DELETE），备份此前只能落在本地盘。本轮在 `MediaHub.Backup` 内新增窄上传器 `windows/src/MediaHub.Backup/MhBackupWebDavUploader.cs`（190 行，零 NuGet）：一个动作 `PUT`，有账号发 `Basic`、没账号不发认证头，60 s 超时，失败折成稳定中文原因而不是把异常原文抛给调用方；`createCollection` 只在远端回 409 时对**最后一级**父集合做一次 `MKCOL`（201/200/204/405 视为已存在）再重试一次，多级路径不逐级猜。CLI 新增 `upload` 命令与退出码 **9（远端失败）**：本地读文件失败仍走 8，不会被误当成远端问题；远端口令用独立环境变量 `MH_WEBDAV_PASSWORD`（缺省名），与备份口令 `MH_BACKUP_PASSWORD` 分开——一个变量传两种凭据会让「谁的口令」含糊，命令行参数则会进 shell 历史。成功时打印已上传/远端地址/HTTP 状态/文件大小/SHA-256，并提醒备份不含密码或令牌、从远端取回后仍需本机口令。   用例：`MediaHub.Tests` 1822 → **1836**（上传器 11 例 + CLI 3 例，桩 `HttpMessageHandler` 顺序回放状态码、记录方法/URL/认证头/正文类型/字节，不连网）；四条负向对照 A `PUT` 不发认证头 2 红 / B 把 409 也算成功 3 红 / C 上传路径的本地 IO 失败改报远端 1 红 / D 去掉 `--url` 必填校验 1 红，逐字节还原、全量复跑 1836/0。本轮踩到的坑：该 IO 失败行在 `export` 与 `upload` 各有一处，JS `String.replace` 只换第一次出现，首版补丁改到了 `export`（对照回绿=改错位置），必须按方法段切片；`char` 版 `EndsWith`/`LastIndexOf` 带 `StringComparison` 会 CS1503。仍未做：WebDAV 下载/列目录/删除、用真实 WebDAV 服务器跑「上传→取回→本机还原」端到端（NOT_RUN）、设置页里的「传到 WebDAV」按钮、进度与收藏落库、Android 反向对照。
+  W21：WebDAV 备份下载。W20 只解决了「放上去」，取回来仍要靠用户把文件从 WebDAV 客户端拖回本机；而播放器侧的 WebDAV 客户端是只读播放实现（PROPFIND / OPTIONS / range GET），不该把它的凭据库与认证弹窗拖进命令行。本轮新增 `windows/src/MediaHub.Backup/MhBackupWebDavDownloader.cs`（一次 GET + `ResponseHeadersRead`）：非 http/空路径/目录地址三种在**联网前**就拒（测试断言桩 handler 零调用）；`Content-Length > maxBytes` 直接 `TooLarge` 不读正文，无声明长度的流式响应按 81920 分块累计截断；0 字节 ⇒ `Empty`、实收与声明不等 ⇒ `Truncated`（不静默接受半截文件）；401/403 说「账号或口令不对」、404 `NotFound`、≥500 `ServerError`。CLI 加 `download`（`--url`/`--out` 必填、`--max-bytes` 正整数、口令只走 `MH_WEBDAV_PASSWORD`），成功后原子落盘并打印大小与 SHA-256，远端失败退出码 9，本地 IO 8，用法 2。验证：`BackupDownloadTests` 15 例（下载器 12 + CLI 3），全量 MediaHub.Tests 1836 → **1851 / 0**；四条负向对照 A 去预检 **2 红**、B 放宽截断判定 1 红、C 去目录预检 1 红、D CLI 忽略 `--max-bytes` 1 红，逐字节还原后复跑 1851/0。仍未做：列目录/删除/覆盖策略、真实 WebDAV 端到端（NOT_RUN）、设置页里「从远端取回」按钮（GUI 层）。
+  W22：WebDAV 备份列目录。W20/W21 都要求调用方已知远端文件的完整地址，而备份文件名带时间戳，靠人记路径不现实。新增 `windows/src/MediaHub.Backup/MhBackupWebDavLister.cs`（一次 `PROPFIND`，`Depth: 1`，只读、只列一层、超时 60 秒）：正文根元素必须是 `multistatus` —— 桩测试里用「207 + HTML 错误页」钉住这条，没有它就会把服务端错误伪装成「远端没有备份」；名称优先 `displayname`，缺失则取 `href` 末段并百分号解码（中文文件名）；`getlastmodified` 的星期写错时严格 RFC 1123 会整条拒绝，这里丢星期重试一次；目录自身不返回，返回项的 `IsCollection`/`Size`/`LastModifiedUtc` 缺失就是 null，不猜。CLI 加 `list`（`--url` 必填、口令仍只走 `MH_WEBDAV_PASSWORD`、远端失败 exit 9）：默认只列 `.mhbackup` 并提示 `--all`，`--all` 连同目录与其它文件；文本逐项给「名称 · 大小 · 修改时间」，`--json` 给 `directories`/`files`/`backupFiles` 与 `entries`。验证：`BackupListTests` 14 例，全量 MediaHub.Tests **1872 / 0**（基线 1858 已含并行写者的 W6-113 +7，本轮 +14）；四条负向对照 A 去 `Depth` 头 / B 去 multistatus 守卫 / C 去星期回退 / D 去默认列目录提示，各**恰好 1 红**，逐字节还原后 sha256 相等并复跑 1872/0。仍未做：删除（不可逆）、递归/排序/分页、真实 WebDAV 联调（SERVER_UNVERIFIED）、设置页串起「列表 → 下载 → 还原」（GUI_UNVERIFIED）。
+  W23：WebDAV 备份删除。远端备份会越攒越多，但删除不可逆，所以本轮只做「指名一个文件、默认先预览」：`MhBackupWebDavDeleter.cs` 在 `confirm=false` 时直接回 `ConfirmRequired` 且**一个请求都不发**（桩断言零调用）；命名守卫只允许 `.mhbackup`，集合地址/空路径/非 http(s) 在联网前拒；允许后先 `HEAD`（405/501 退回 `PROPFIND` + `Depth: 0`）确认存在再 `DELETE`，404 一律报缺失而不是成功；状态映射 401/403、404、405/501、≥500 各有原因，超时 60 秒。命令行 `delete` 默认预览并明说「加 `--confirm` 才会…」，本地预检把用法错误留在退出码 2、远端失败 9，口令仍只走 `MH_WEBDAV_PASSWORD`。`BackupDeleteTests` 18 例；四条负向对照 A 去扩展名守卫 / B 确认阶段 404 当存在 / C DELETE 405 不再映射 / D 去预览提示，各**恰好 1 红**，逐字节还原后 sha256 相等并复跑 1890/0。仍未做：真实 WebDAV 删除联调（SERVER_UNVERIFIED）、批量/递归删除与保留策略（不做）、设置页删除入口（GUI_UNVERIFIED）。
+  W24：WebDAV 上传覆盖保护。上传成功即写远端，同名文件默认被覆盖 —— 传错口令或错载荷就会把上一份好备份盖掉，覆盖几乎和删除一样不可逆。本轮只加显式刹车、不改默认：`MhBackupWebDavUploader.UploadAsync` 增 `noOverwrite`，请求带 `If-None-Match: *`（RFC 7232 条件写，避免「先 PROPFIND 再 PUT」的 TOCTOU），远端已有同名文件回 412 ⇒ `Reasons.AlreadyExists`，不改远端；未开保护时收到 412 ⇒ `Reasons.PreconditionFailed`，两种口径分开；其余状态映射与 60 秒超时不变，`--mkdir` 建目录后的重试 PUT 同样带条件头。命令行 `upload … [--no-overwrite]`，成功文本加「覆盖保护：已开启（…）」，`--json` 两种回执都带 `noOverwrite`，口令仍只走 `MH_WEBDAV_PASSWORD`，远端失败仍是 9。验证：`BackupUploadTests` 21 例（原 14 + 7），全量 MediaHub.Tests **1897 / 0**（1890 + 7）；四条负向对照 A 用法文本与说明行同时去掉 `--no-overwrite`（首版只删用法行无效，说明行里还有同一 token）/ B 成功文案改字 / C 命令行把 `noOverwrite` 写成常量 false / D 无条件发条件头，各**恰好 1 红**，逐字节还原后 sha256 相等。仍未做：真实 WebDAV 服务端是否支持条件写与 412 回包（SERVER_UNVERIFIED）、改名另存与保留 N 份策略（不做）、上传前预览确认（GUI_UNVERIFIED）。
+  W25：跨语言实文件。「电脑导出 → 手机能用」不能只靠生成器拼的向量，所以本轮用 CLI 真导出一份文件（输入见 docs §15.2：Emby 带 `sync-abc`、Jellyfin 空账号、WebDAV、本地文件夹四行，history 一条有进度一条 0），把同一份 2743 B 字节放到 `core/common/src/test/resources/backup/windows-cli-export.mhbackup` 与 `windows/tests/assets/windows-cli-export.mhbackup`。Android 侧 6 例：能解开、manifest 与 `recordCounts` 正确、空白账号是 null（Android 身份比较里 null ≠ 空串）、无 `SyncSourceId` 的来源是 `win-` + 16 位十六进制、`LOCAL` 不带端点、偏好只带三对等价值字段、进度与收藏为空、换口令是 `AuthenticationFailed`。Windows 侧同一套断言 + 一条进程级断言：`dotnet MediaHub.BackupCli.dll --help` 重定向后按 UTF-8 解码不得有替换字符。这条进程级断言逼出一个真缺陷：被重定向时 stdout 走系统代码页 936，`--json` 与中文全是乱码；修法是 `Program.cs` 里设 `Console.OutputEncoding`（无 BOM UTF-8），删掉该行作负向对照恰好 1 红，逐字节还原后复跑 7/7。仍未做：Android 的 `prepareRestore/restore` 落库层未走（本层之外 NOT_RUN）、设置页入口、进度/收藏落库、真实 WebDAV 服务端（SERVER_UNVERIFIED）。
+  W26：播放进度与收藏的写回去向。上一轮把「电脑导出 → 手机能用」钉成了字节证据，但 `import` 对播放进度与收藏只回一句「没有落库」，用户看不出每条到底是没人能写、要登录、还是根本没被选中。recon 先把这句话拆开：Windows 的观看记录是 `PlaybackHistoryStore`，**按本机文件路径**记账，而备份里的进度是**（来源, 条目）**键，两者没有可靠映射；`MhBackupExportCollector` 因此从不导出进度。本轮交付纯函数分类层 `windows/src/MediaHub.Backup/MhBackupWriteOutlook.cs`（零 IO、零网络）：`orphan` / `not-selected` / `local-path-key` / `server-api` / `unsupported-type` 五类稳定码，`not-selected` 沿用计划器原话，Emby / Jellyfin 的进度与收藏归 `server-api`（原因写明「需登录后调用服务端接口，本命令不执行写回」），`LOCAL` 进度归 `local-path-key`（路径键与条目键不可互推）。预览正文、`--apply` 正文（含无变更早退分支）与两条 `--json` 回执都带上两行汇总与 `writeOutlook` 明细，末句改成「播放进度与收藏本命令不写（上面的方式说明写清了各自去向）」。验证：`MhBackupWriteOutlookTests` 9 例 + `BackupCliTests` 1 例（手工构造带 manifest 的载荷导出真实容器，跑 JSON 与文本两条路径），全量 MediaHub.Tests **1914 / 0**（1904 + 10），sln 级 `-p:Platform=x64 --no-restore` **0 错误**；三条负向对照 A `LOCAL` 改判 `server-api` / B `WEBDAV` 也当 `server-api` / C 去掉孤立分支 = **2/3/2 红**（每次都同时打到逐条与汇总），实现态快照逐字节还原后 sha256 相等。仍未做：真正的写回（`POST /Users/{uid}/Items/{id}/UserData`、`SetFavoriteAsync` 的登录后调用）NOT_IMPLEMENTED，所以 `server-api` 只表示「知道该走哪条路」；设置页入口 GUI_UNVERIFIED。
+  W27：服务端播放位置写回接口。§16 让每条记录的去向可见，但「知道路由」不等于「能写」。本轮在 provider 层补上写口：新接口 `IProviderProgressWrite` 而不是往 `IProviderProgress` 加方法——读续播的 provider 不一定能保存外部来的位置，`ProviderHandle.ProgressWrite` 为 null 即不宣称可写；`MediaBrowserApi.UpdateUserDataAsync` 走 `POST /Users/{userId}/Items/{itemId}/UserData`，体里只有 `PlaybackPositionTicks`。方法返回**服务端随后报告的位置**：回执带字段原样返回，缺字段回读条目，仍无则 0；HTTP 200 只证明请求被接受，把请求值当结果会让还原层虚报已保存——同收藏口径。`MockMediaServer` 新增该 POST 分支，并刻意**不套 `MockResumeFloor`**（保存口存什么就是什么，套客户端规则会比真服更严），另给「写被忽略」与「回执省略字段」两个开关钉住这两种语义。验证：`ProviderPlaybackWriteTests` 6 例（路由/体、解包、丢弃、回读、404、401、Jellyfin 同路由），全量 MediaHub.Tests **1920 / 0**（1914 + 6），sln 级 0 错误；三条负向对照 A 纯回声 / B 回读恒 0 / C 去掉 `/UserData` = **1/1/4 红**（C 是四条用例的共同前提），实现态快照逐字节还原后 sha256 相等。仍未做：还原层没有调用 `ProgressWrite` / `SetFavoriteAsync`，`--apply` 依旧不写；真服 SERVER_UNVERIFIED。  W28：手机导出 → 电脑与手机都读得懂。§15 只钉了「电脑导出 → 手机导入」，反方向没有真文件证据；而 Android 的 `prepareRestore` / `restore` 虽有落库实现，此前只用内存假数据源测过。本轮把三件事一起钉住：①真 Robolectric 环境（in-memory `AppDatabase` + 真 `ProductionBackupDataSource` + 真 `BackupRepository`）里跑「生产导出 → `clearAllTables` + 偏好回默认 → 生产恢复 → 读回库」往返，断言 4 个来源的身份与端点、2 条播放进度、偏好逐项还原，以及白名单外 `playerVisualEffects` / `professionalInfo` 保留本机默认；②同一份导出字节（3271 B，sha256 `d6612bc2…c68b7`）落三处（模块产物目录、`core/common` 测试资源、`windows/tests/assets`，csproj 用 `Content` + `PreserveNewest` 拷贝），Android 6 例与 Windows 7 例各读一遍；③Windows 侧再喂给 `MhBackupRestorePlanner` 与 `MhBackupWriteOutlooks`：4 个来源全 New、2 条进度全 Apply 且全归 `server-api`（`local-path-key` 为 0），收藏两侧都不导出所以为 0。验证：`feature:settings` 427/0、`core:common` 678/0/11 skipped、`MediaHub.Tests` 1927/0。本轮零生产代码改动（只有测试、样本与 csproj 资产行），所以没有「恰好 1 红」的负向对照可做——如实记，不编。首跑唯一的红是夹具没种偏好（断言 MEDIA3 而默认是 AUTO），修在种子而不是断言。仍未做：on-device 磁盘库与真 GUI（DEVICE_UNVERIFIED / GUI_UNVERIFIED），收藏跨端仍不可携。
+  W29：写回执行层。`MhBackupWriteback.cs`（272 行，零 IO）把写回去向变成请求再按服务端答案记账：进度回报位置与请求一致才算 `written`，收藏只在服务端回报已收藏时算 `written`；没有会话就报 `needs-login` 并在原因里写明「请求没有发出」（CLI 无凭据时全走这条，是真话不是占位）；空 id 与负位置在发请求前就拒；`not-applicable` 原样保留 W26 的分类原因，不把「本机路径键无法映射」改写成「已写」。CLI 两处回执新增 `writeback`（written/serverDidNotStore/needsLogin/failed/notApplicable/attempts/lines）与固定两行文案。验证：`MediaHub.Tests` 1927 → 1937/0；负向对照 A 任何回报都算 written 1 红、B 无会话算 not-applicable 3 红（逐条/汇总/命令行三处都断言同一件事）、C 去掉负位置守卫 1 红，快照 sha256 `c792c51a…17775` 逐字节还原后复验全绿。仍未做：App 侧适配器与设置页入口（生产路径暂无调用方）、真实登录态写回未跑（SERVER_UNVERIFIED）。
+  W30：写回适配器。新增 `windows/src/MediaHub.Backup.Providers/MhBackupProviderWriters.cs`（3451 B）：`MhBackupProviderWriters(Func<string, ProviderHandle?> resolve)` 把「备份来源 id」解析成已登录 `ProviderHandle`，解析不到返回 null 让执行层如实报 `needs-login`（请求不发）；解析到则把 `ProviderHandle.ProgressWrite` / `IProviderFavorites` 适配成 `IMhBackupServerWriter`，服务端答案原样上交、不回声。合成句柄（有 handle 无写口）不算需登录，而是 `failed` 并说明缺哪个接口——否则用户会去重登一个根本没有该能力的来源。验证：`MediaHub.Tests` 1937 → 1943/0，6 例全部用 loopback `MockMediaServer` + 真 Emby/Jellyfin provider 走完 HTTP（写入后服务端存住、写被忽略回 `server-did-not-store`、收藏同形、无会话零请求、无写口两类 `failed`）；负向对照 A 进度回声 1 红、B 无写口当成功 1 红、C 收藏恒 true 1 红，快照 sha256 `bf673eb2…ef5e` 逐字节还原后复验全绿。仍未做：App 侧接线与设置页入口（GUI_UNVERIFIED / IMPLEMENTED_UNVERIFIED）、真实登录态写回未跑（SERVER_UNVERIFIED）。
+  W31：句柄配对。新增 `windows/src/MediaHub.Backup.Providers/MhBackupHandleLocator.cs`：`MhBackupHandleLocator.Create(payload, handles)` 按「类型 + 端点地址」把备份来源配到本机已登录 `ProviderHandle`；`ForServer(id)` 命中则返回真实写通道，本机没有该来源则返回 null（执行层如实报 `needs-login`、请求不发），地址不一致或有多个候选则返回固定拒绝通道（`failed` + 明确原因，绝不冒充登录问题）。地址归一：scheme/host 小写、默认端口省略、末尾斜杠去掉，因此 `https://Media.Example:443/emby/` 与 `https://media.example/emby` 是同一端点；备份没地址时只在「本机恰好一个同类型来源」时才配对。验证：`MediaHub.Tests` 1943 → 1952/0，9 例（其中一例用 loopback mock + 真 Emby provider 走完 locator→执行层→HTTP，断言服务端真的存住 1200000000 ticks）；负向对照 A 地址不一致取第一个 1 红、B 多候选取第一 1 红、C 无句柄冒充拒绝 1 红，快照 sha256 `4f7d0442…e6ca` 逐字节还原后复验全绿。仍未做：App 未引用该工程、未把 `SourceRegistry.Handles` 交给 locator、无设置页入口（IMPLEMENTED_UNVERIFIED / GUI_UNVERIFIED）；真服 SERVER_UNVERIFIED。
 唯一允许跳过的是两个环境门控套件：`SourceSyncTlsInteropTest`（core/common，W6-32 的客户端方向）与 `SourceSyncListenerInteropTest`（core/database，W6-38 的反向方向），两者都要真实 Windows `SyncCli` 的 DLL 才能跑，CI runner 上按 JUnit5 assumption 跳过：门禁脚本用 `ENVIRONMENT_GATED_SUITES` 逐个类点名放行，同时还要求这类套件必须出现在报告里（凭空消失同样报错），其他任何被跳过的用例仍然是硬失败。
 本地负向验证过这两条：把整套 XML 移走 → 22 条问题（1 条套件 + 21 条方法）；只删一个 `<testcase` →
 恰好 1 条 `PairingVectorsTest#rejected_addresses_match_windows`。
@@ -387,18 +715,6 @@ W6-110：Android「导出诊断日志」出口。新增 `core/logging` 的 `Diag
 - W8 续播记录的常量（W64）：`resume-record-constant-claims`（第 56 项）把 [windows/docs/W8-HEADLESS-RESUME.md](windows/docs/W8-HEADLESS-RESUME.md) 里**非行号、非计数**的常量钉成 §13 的契约块（`resume-probe-min-runtime-seconds: 300` / `resume-probe-settle-milliseconds: 750` / `resume-probe-max-depth: 3` / `resume-probe-ticks-per-second: 10000000` / `resume-fixture-seconds: 600`，另有四个 `resume-derived-ticks-*`）。守卫当场解析 `Program.cs` 的 `MinimumRuntimeTicks = <n> * TicksPerSecond`、`SettleMilliseconds { get; init; } = <n>`、`const int MaximumDepth = <n>` 与块比对（B），用 600 s × ticks/s 重算 40% / 1% / 2% 四个 tick 数并核对正文里的「N 000 000 000 ticks」分组写法（C），再要求正文仍写着「固定等待 750 ms」「深度上限 3」「≥300 s」（D）；块被删或键缺失 ⇒ 红，文件缺失 ⇒ SKIP。服务端策略（Jellyfin `MinResumePct=5` / `MinResumeDurationSeconds=300`、Emby 行为实测的 2%）来自运行中的服务器，不在本项范围。检查总数 **55 → 56**。
 - W12「判不了」登记表（W65）：`doc-audit-untested-claims`（第 57 项）把 [windows/docs/W12-DOC-AUDIT.md](windows/docs/W12-DOC-AUDIT.md) §4 的**边界登记表**钉成 §7 契约块 —— 6 条 `id=` 各带 `row=` / `reason=` / `status=`，判据四条：A 块自指与条数 ≥ 6；B `reason` / `status` 必须落在块里声明的**闭词表**内；C `row=` 去反引号后必须是 §4 某行第一格的前缀、该行正文须含声明的 `status`，且**出现 `EXECUTED_PASS` / `DEVICE_VERIFIED` 的行其 status 必须是 `DOC_CLAIM_ONLY`**（只允许引用被审计的主张，不允许就地升格）；D 带 `cite=` 的条目区间须仍含锚点。本轮真修一处漂移：§4 引的 `windows-ci.yml:63-69` 早已不是测试步骤（现为 Restore + Build，测试在 `:71-77`）。检查 56 → **57 项**。
 - 许可面记录互引的章节号（W66）：`licence-record-section-claims`（第 58 项）把六份许可面记录之间按「`文件名.md` §编号」写的**跨记录章节引用**钉成 [windows/docs/licensing/SBOM.md](windows/docs/licensing/SBOM.md) §10 的契约块（20 条 `citer=` / `cite=` / `anchor=`），判据五条：A 块自指与条数 ≥ 10、同一 (引用方, 目标, 章节) 不得重复；B 被引记录仍有该编号的小节标题；C 该小节正文仍含声明的锚点短语；D 引用方仍写着「文件 §编号」；E 扫六份记录全文（块本身剔除），任何未登记的「文件 §编号」即红 —— 覆盖性判据，防止契约变成只保护旧条目的死名单。新增参数 `-LicenceSectionDocPath`。检查 57 → **58 项**。
-
-### 最近更新（自动同步）
-
-<!-- WINDOWS-SYNC:START -->
-<!-- 由 scripts/sync-github-daily.ps1 自动生成：windows/ 最近 7 天提交。请勿手工编辑块内内容。 -->
-- be781c16 2026-11-04 feat(licensing): W65 第 57 项 doc-audit-untested-claims（W12「判不了」登记表钉成契约）
-- 8f6bbc8a 2026-11-04 feat(licensing): W64 第 56 项 resume-record-constant-claims（W8 续播记录的常量钉成契约）
-- 87507c9a 2026-11-04 feat(licensing): W63 第 55 项 resume-record-count-claims（W8 续播记录的断言条数钉成契约）
-- 72c9850e 2026-11-04 feat(licensing): W62 第 54 项 resume-source-pointer-claims（W8 续播记录的源码行号钉成契约）
-- 5daff850 2026-11-04 fix(licensing): W61 第 46 项 doc-residue-claims 增两条标题判据，并修三处标题行粘连/重复
-- abe06e8c 2026-11-04 fix(licensing): W60 第 43 项 log-file-claims 认两种合法实现形态（修 PR #39 windows-ci 红项）
-<!-- WINDOWS-SYNC:END -->
 
 ## 安全约定（强制）
 

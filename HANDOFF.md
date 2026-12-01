@@ -1,16 +1,12 @@
 # 交接文档（HANDOFF）—— 每个 AI 必读
 
-## 2026-11-14 Windows 播放器：杜比视界色彩映射 + HDR 动态元数据可配置（第一版）
+## 2026-10-14 遗留问题核验（M4）
 
-- 代码：`MpvColorPipeline` 固定 `target-colorspace-hint=auto` / `tone-mapping=auto`，`hdr-compute-peak`
-  由设置 `HdrDynamicMetadata`（默认 `auto`）决定；`MpvPlaybackErrors` 把引擎日志尾翻译为中文失败原因；
-  `TechnicalInfo.IsDolbyVision` 供播放页展示。决策与取证见 [ADR-W008](windows/docs/adr/ADR-W008-hdr-colour-pipeline.md)。
-- 已验证（引擎自报 + 像素差分，隐藏窗口、不抢焦点）：DV 8.1 片源 `colormatrix=dolbyvision`、
-  `bt.2020/pq`、`hwdec=d3d11va`、`vo=gpu-next/d3d11`，逐帧 `max-pq-y` 随镜头变化；与去 RPU 基线 PSNR ≈ 17.3 dB。
-- 未验证（如实登记）：profile 5 真实 IPTPQc2 素材色彩准确度（本地无法编码）；SDR 色调映射视觉路径
-  （本机桌面 HDR 开启，输出恒为 PQ 直通）；显示端色度计测量。
-- 门禁：`MediaHub.App` 0 警告 0 错误；新增 23 项测试通过。全量 `MediaHub.Tests` 仍有 2 项既存失败，
-  属并行分支的播放缓存改动（`PlayerCacheStore*` / `MpvPlaylistAndCacheTests`），本次未触碰。
+- 8 项遗留逐项核验完成（只读，未改生产代码、未评论/关闭/合并任何 PR），完整证据与逐项建议见 [遗留核验报告](docs/reviews/legacy-verification-2026-10-14.md)。
+- 结论分布：**已被 main 覆盖 4 项**（PR #6、PR #20、Room 3→4、EndpointTestService F04/F06）；**仍存在真实缺陷 2 项**（PR #16 脱敏未完成、PR #10 的 2 条视觉计时缺陷）；**待补测试 1 项**（T0002 选轨测试迁移）；**待真机/真服 1 项**（SLOW-FINAL）。
+- CI 证据基线：run `38496435020`（main @ `1246313`）三 job SUCCESS，其中 API32 job 实执数据库 connected 测试、build job 实执 `:core:network:testDebugUnitTest` 与 `:core:database:testDebugUnitTest`。
+- 安全边界：PR #16 的未脱敏内容**未**复制进任何新提交、日志或文档；本报告与台账一律使用 `<redacted>` 占位。
+- 待授权动作：关闭 PR #6 / PR #20、对 PR #16 提交脱敏补丁、为 PR #10 的两条缺陷开补丁 PR —— 本轮**均未执行**。
 
 ## 2026-10-14 A4 收敛：候选并入 main（真机/真服验收由用户暂缓）
 
@@ -521,7 +517,9 @@ docs/* 与 7 份根文档
 - `LibraryViewModel.goToParent()` 与 `openFolder()` 的文件夹栈：当前实现正确；
   若 Provider 支持非树形浏览（如 Emby 无 folder 概念），此逻辑需按 ProviderCapability 分支。
 - `PlaybackEngine` 进度循环 1s 间隔；服务端上报为尽力而为，失败只记日志（不打断播放）。
-- 播放器音轨/字幕选择基于"每组取第一轨"（TrackMapper 简化），多轨同组场景待完善。
+- 播放器轨道：`TrackMapper` 已逐轨展开同组多轨（不再只取组内第一轨，ADR-032 勘误）；
+  默认选中哪一条按 ADR-048 的音轨阶梯（系统语言 → 容器 DEFAULT → 设备支持 → 码率/声道 → 首轨），
+  字幕默认不自动开启。用户级语言偏好设置仍待产品裁决；mpv 路径沿用自身轨道属性。
 - 设置页"默认倍速"当前仅持久化，播放器起播未读取（V0.1 接入）。
 - Room schema 导出在 `core/database/schemas`（迁移用，勿删）。
 

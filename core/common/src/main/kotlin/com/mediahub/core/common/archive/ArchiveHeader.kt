@@ -1,5 +1,8 @@
 package com.mediahub.core.common.archive
 
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+
 import com.mediahub.core.common.sync.WireText
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -67,7 +70,11 @@ object ArchiveHeaderCodec {
     fun tryParse(headerBytes: ByteArray?): ArchiveHeader? {
         if (headerBytes == null || headerBytes.isEmpty()) return null
         val root = try {
-            Json.parseToJsonElement(headerBytes.toString(Charsets.UTF_8))
+            val text = Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(headerBytes)).toString()
+            Json.parseToJsonElement(text)
         } catch (error: Exception) {
             return null
         }

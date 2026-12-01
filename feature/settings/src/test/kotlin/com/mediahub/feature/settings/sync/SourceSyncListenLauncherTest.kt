@@ -116,6 +116,7 @@ class SourceSyncListenLauncherTest {
         // advanceUntilIdle 不负责推进那边的活，job 会一直停在新起状态（W6-61 第二次实跑的 1 红即此）。
         runCurrent()
         assertFalse("已经收尾了", launcher.isActive)
+        assertFalse("正常结束不应被误标为本地取消", fake.last!!.isCancelled)
 
         assertNull("结束之后取消是 no-op（不碰状态、不关任何东西）", launcher.cancel())
         assertEquals(1, fake.calls)

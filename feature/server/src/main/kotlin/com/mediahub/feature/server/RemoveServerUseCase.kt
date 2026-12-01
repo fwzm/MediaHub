@@ -61,10 +61,14 @@ class RemoveServerUseCase @Inject constructor(
     private val serverIconStore: ServerIconStore,
     private val sessionStoreCleaner: SessionStoreCleaner,
     private val logger: Logger,
+    private val serverUserAgentRepository: com.mediahub.core.database.repository.ServerUserAgentRepository,
 ) : ServerRemoveHandler {
     override suspend fun remove(server: MediaServer) {
         val id = server.id
-        runStep(SourceSyncRemovalStep.SERVERS) { serverRepository.deleteServer(id) }
+        runStep(SourceSyncRemovalStep.SERVERS) {
+            serverRepository.deleteServer(id)
+            serverUserAgentRepository.purge(id)
+        }
         runStep(SourceSyncRemovalStep.ACCOUNTS) { accountRepository.deleteForServer(id) }
         runStep(SourceSyncRemovalStep.TOKENS) { tokenStore.clear(id) }
         runStep(SourceSyncRemovalStep.CREDENTIALS) { credentialVault.clear(id) }

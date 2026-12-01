@@ -179,6 +179,7 @@ class RemoveServerUseCaseStepsTest {
             serverIconStore = icons,
             sessionStoreCleaner = cleaner,
             logger = MemoryLogger(logs),
+            serverUserAgentRepository = RemovalUserAgentRepository(),
         )
         return Harness(database, repository, icons, tokens, vault, useCase, cleaner, logs)
     }

@@ -1,5 +1,6 @@
 package com.mediahub.feature.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -70,10 +71,14 @@ import com.mediahub.model.UserPreferences
 fun SettingsRoute(
     onBack: () -> Unit,
     onOpenBackup: () -> Unit = {},
+    onOpenStats: () -> Unit = {},
+    onOpenTraktCalendar: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
     visualPreviewRunningOverride: Boolean? = null,
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val diagnosticsState by viewModel.diagnosticsState.collectAsStateWithLifecycle()
+    val historyClearState by viewModel.historyClearState.collectAsStateWithLifecycle()
     var showVisualEffectsSettings by remember { mutableStateOf(false) }
     var showSourceSyncImport by remember { mutableStateOf(false) }
     var showPairing by remember { mutableStateOf(false) }
@@ -105,7 +110,12 @@ fun SettingsRoute(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) },
+                title = {
+                    Text(
+                        stringResource(R.string.settings_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.settings_back))
@@ -120,22 +130,23 @@ fun SettingsRoute(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("同步与备份", style = MaterialTheme.typography.titleMedium)
-            androidx.compose.material3.OutlinedButton(
-                onClick = onOpenBackup,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("同步与备份")
-            }
-            androidx.compose.material3.OutlinedButton(
-                onClick = { showSourceSyncImport = true },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("sync.import.entry"),
-            ) {
-                Text("从文件导入来源")
+            SettingsSection(title = "同步与备份") {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onOpenBackup,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("同步与备份")
+                }
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { showSourceSyncImport = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sync.import.entry"),
+                ) {
+                    Text("从文件导入来源")
+                }
             }
             androidx.compose.material3.OutlinedButton(
                 onClick = { showPairing = true },
@@ -156,7 +167,6 @@ fun SettingsRoute(
             // W6-110：诊断日志导出 —— 内存里的日志环形缓冲写成一份文件，导出时再逐行脱敏。
             // 这里不新建 ViewModel（SettingsRoute 会在非 Hilt 的 instrumentation 测试里被直接调用）；
             // 状态与动作都来自传入的 viewModel。
-            val diagnosticsState by viewModel.diagnosticsState.collectAsStateWithLifecycle()
             androidx.compose.material3.OutlinedButton(
                 onClick = { viewModel.exportDiagnostics() },
                 modifier = Modifier
@@ -173,9 +183,70 @@ fun SettingsRoute(
                 )
             }
 
-            Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.settings_playback), style = MaterialTheme.typography.titleMedium)
+            // 条目 122：观影统计开关。关闭后停止记录并隐藏统计入口；已有记录保留。
+            SettingsSection(title = stringResource(R.string.settings_watch_stats)) {
+                SettingSwitch(
+                    label = stringResource(R.string.settings_watch_stats_enabled),
+                    checked = prefs.watchStatsEnabled,
+                    onCheckedChange = { enabled ->
+                        viewModel.update { it.copy(watchStatsEnabled = enabled) }
+                    },
+                )
+                if (prefs.watchStatsEnabled) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onOpenStats,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("stats.entry"),
+                    ) {
+                        Text(stringResource(R.string.settings_watch_stats_entry))
+                    }
+                }
+            }
 
+            // 条目 146：Trakt 追更日历入口（未配置凭据时页面内给出明确提示）。
+            SettingsSection(title = stringResource(R.string.settings_trakt)) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onOpenTraktCalendar,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("trakt.calendar"),
+                ) {
+                    Text(stringResource(R.string.settings_trakt_calendar))
+                }
+            }
+
+            // 条目 63：清空本地播放记录（"继续观看"与续播位置的唯一落点）。
+            // 幂等：空表也能点，结果显示真实清除条数；失败只提示，不把异常抛到界面。
+            SettingsSection(title = "播放记录") {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { viewModel.clearPlaybackHistory() },
+                    enabled = historyClearState !is PlaybackHistoryClearState.Clearing,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("history.clear"),
+                ) {
+                    Text("清除播放记录")
+                }
+                when (val clearState = historyClearState) {
+                    is PlaybackHistoryClearState.Cleared -> Text(
+                        text = "已清除 ${clearState.count} 条播放记录",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("history.clear.result"),
+                    )
+
+                    is PlaybackHistoryClearState.Failed -> Text(
+                        text = "清除失败，请重试",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("history.clear.result"),
+                    )
+
+                    PlaybackHistoryClearState.Idle, PlaybackHistoryClearState.Clearing -> Unit
+                }
+            }
+
+            SettingsSection(title = stringResource(R.string.settings_playback)) {
             // 播放内核（U3-A）：默认 AUTO（Media3 快速路径，失败自动切 mpv 兼容内核）
             Text(stringResource(R.string.settings_playback_engine), style = MaterialTheme.typography.bodyLarge)
             EngineModeSelector(
@@ -230,6 +301,11 @@ fun SettingsRoute(
                 onCheckedChange = { viewModel.update { p -> p.copy(autoPlayNextEpisode = it) } },
             )
             SettingSwitch(
+                label = stringResource(R.string.settings_precise_resume_seek),
+                checked = prefs.preciseResumeSeek,
+                onCheckedChange = { viewModel.update { p -> p.copy(preciseResumeSeek = it) } },
+            )
+            SettingSwitch(
                 label = stringResource(R.string.settings_show_media_info),
                 checked = prefs.showPlayerInfoOverlay,
                 onCheckedChange = { viewModel.update { p -> p.copy(showPlayerInfoOverlay = it) } },
@@ -255,11 +331,10 @@ fun SettingsRoute(
                 onCheckedChange = { viewModel.update { p -> p.copy(immersiveBars = it) } },
             )
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            }
 
             // 播放器手势（U3-B）：独立于默认倍速的 9 项手势偏好
-            Text(stringResource(R.string.settings_player_gestures), style = MaterialTheme.typography.titleMedium)
-
+            SettingsSection(title = stringResource(R.string.settings_player_gestures)) {
             SettingSwitch(
                 label = stringResource(R.string.settings_gesture_scrub),
                 checked = prefs.gestures.scrubEnabled,
@@ -305,6 +380,17 @@ fun SettingsRoute(
             }
 
             SettingSwitch(
+                label = stringResource(R.string.settings_gesture_double_tap_sides_overlay),
+                checked = prefs.gestures.doubleTapSidesToggleOverlay,
+                onCheckedChange = { viewModel.update { p -> p.copy(gestures = p.gestures.copy(doubleTapSidesToggleOverlay = it)) } },
+            )
+            Text(
+                stringResource(R.string.settings_gesture_double_tap_sides_overlay_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            SettingSwitch(
                 label = stringResource(R.string.settings_gesture_long_press_speed),
                 checked = prefs.gestures.longPressSpeedEnabled,
                 onCheckedChange = { viewModel.update { p -> p.copy(gestures = p.gestures.copy(longPressSpeedEnabled = it)) } },
@@ -348,8 +434,7 @@ fun SettingsRoute(
                     )
                 }
             }
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            }
 
             AboutSection()
         }
@@ -390,6 +475,21 @@ fun SettingsRoute(
 }
 
 @Composable
+private fun SettingsSection(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    com.mediahub.core.ui.MediaHubCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            com.mediahub.core.ui.MediaHubSectionHeader(title = title)
+            content()
+        }
+    }
+}
+
+@Composable
 internal fun VisualEffectsSettingsEntry(
     prefs: UserPreferences,
     onClick: () -> Unit,
@@ -409,8 +509,9 @@ internal fun VisualEffectsSettingsEntry(
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .testTag(PlayerVisualTestTags.SETTINGS_ENTRY),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
     ) {
         Row(
@@ -472,12 +573,20 @@ private fun EngineModeOption(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .background(
+                color = if (value == current) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                } else {
+                    androidx.compose.ui.graphics.Color.Transparent
+                },
+                shape = MaterialTheme.shapes.medium,
+            )
             .selectable(
                 selected = value == current,
                 role = Role.RadioButton,
                 onClick = { onSelect(value) },
             )
-            .padding(vertical = 4.dp),
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -580,15 +689,10 @@ private fun AboutSection() {
         }
     }
 
-    Text(stringResource(R.string.settings_about), style = MaterialTheme.typography.titleMedium)
+    com.mediahub.core.ui.MediaHubSectionHeader(title = stringResource(R.string.settings_about))
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        ),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+    com.mediahub.core.ui.MediaHubCard(modifier = Modifier.fillMaxWidth()) {
+        Column {
             Text(
                 stringResource(R.string.settings_product_name),
                 style = MaterialTheme.typography.titleMedium,

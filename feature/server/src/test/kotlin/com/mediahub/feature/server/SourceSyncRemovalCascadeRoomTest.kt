@@ -58,6 +58,7 @@ class SourceSyncRemovalCascadeRoomTest {
     private lateinit var sessions: RecordingSessionCleaner
     private lateinit var useCase: RemoveServerUseCase
     private lateinit var remover: ServerSourceSyncRemover
+    private val userAgents = RemovalUserAgentRepository()
 
     @Before
     fun setUp() {
@@ -80,6 +81,7 @@ class SourceSyncRemovalCascadeRoomTest {
             serverIconStore = icons,
             sessionStoreCleaner = sessions,
             logger = MemoryLogger(LogBuffer()),
+            serverUserAgentRepository = userAgents,
         )
         remover = ServerSourceSyncRemover(repository, useCase)
     }
@@ -96,6 +98,8 @@ class SourceSyncRemovalCascadeRoomTest {
             val doomed = seedSource(name = "A", syncSourceId = "local-aaa", revision = 3L)
             seedLocalState(kept)
             seedLocalState(doomed)
+            userAgents.set(kept.id, "retained-agent")
+            userAgents.set(doomed.id, "removed-agent")
             // addServer 让第一台自动成为默认；显式把默认设成将被删的那台，才验得到「重选首条」。
             repository.setDefault(doomed.id)
             assertTrue(db.serverDao().getById(doomed.id)!!.isDefault)
@@ -115,6 +119,7 @@ class SourceSyncRemovalCascadeRoomTest {
             assertNull(tokens.readTokens(doomed.id))
             assertFalse(vault.contains(doomed.id, CredentialVault.CredentialKind.PASSWORD))
             assertEquals(listOf(doomed.id), sessions.cleared)
+            assertEquals(mapOf(kept.id to "retained-agent"), userAgents.snapshot())
 
             // 另一台一个字节都没动，连同步身份三列都还在
             val keptEntity = db.serverDao().getById(kept.id)!!

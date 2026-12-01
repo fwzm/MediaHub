@@ -129,7 +129,9 @@ class MpvHttpBridgeLifecycleTest {
                         head.append(byte.toChar())
                     }
                     requestReceived.countDown()
-                    it.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\n".toByteArray())
+                    // Send one real body byte, then keep the declared remaining 499 bytes pending.
+                    // A header-only response cannot witness a completed first body read.
+                    it.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\np".toByteArray())
                     it.getOutputStream().flush()
                     it.soTimeout = 8_000
                     val hungUp = try {
@@ -155,11 +157,13 @@ class MpvHttpBridgeLifecycleTest {
 
     @Test fun `stop cancels target upstream while response body cannot finish`() {
         RawUpstream().use { upstream ->
+            val bodyRead = CountDownLatch(1)
             val canceled = CountDownLatch(1)
             val target = AtomicReference<Call>()
             val http = client(readTimeoutSeconds = 10).newBuilder().eventListenerFactory { call ->
                 target.set(call)
                 object : EventListener() {
+                    override fun responseBodyStart(eventCall: Call) { assertSame(call, eventCall); bodyRead.countDown() }
                     override fun canceled(eventCall: Call) { assertSame(call, eventCall); canceled.countDown() }
                 }
             }.build()
@@ -168,9 +172,19 @@ class MpvHttpBridgeLifecycleTest {
                 val url = bridge.start(upstream.mediaUrl, emptyMap())
                 socket(url, "GET " + URI(url).path + " HTTP/1.1").use { local ->
                     assertTrue("bridge forwarded the request upstream", upstream.requestReceived.await(3, TimeUnit.SECONDS))
+                    assertTrue("real upstream body read must be reached before stop", bodyRead.await(3, TimeUnit.SECONDS))
+                    val input = local.getInputStream()
+                    val responseHead = StringBuilder()
+                    while (!responseHead.endsWith("\r\n\r\n")) {
+                        val byte = input.read()
+                        assertTrue("response headers must arrive before the body", byte >= 0)
+                        responseHead.append(byte.toChar())
+                        assertTrue("response headers must stay bounded", responseHead.length <= 8_192)
+                    }
+                    assertEquals("the first upstream byte must traverse the actual bridge", 'p'.code, input.read())
                     bridge.stop()
                     local.soTimeout = 1_000
-                    while (local.getInputStream().read() != -1) { }
+                    while (input.read() != -1) { }
                     assertTrue(canceled.await(3, TimeUnit.SECONDS))
                     assertTrue(target.get().isCanceled())
                     assertTrue("upstream connection must be closed after stop",
@@ -232,28 +246,55 @@ class MpvHttpBridgeLifecycleTest {
         }
     }
 
+    /**
+     * M14-S4-C 稳定化：聚合 header 截止时间。
+     *
+     * 原实现的抖动来源（已定点消除）：
+     * - **墙钟预算断言** `System.nanoTime() - started < 800ms` —— 它是"这一步够快吗"的机器性能
+     *   断言，慢 runner 上必然失败，且失败时无法区分"真的没有硬截止"与"机器慢"；任务书明确
+     *   禁止依赖墙钟。已删除该断言；
+     * - 计时起点早于滴流任务的调度，测得的区间包含线程排队延迟。
+     *
+     * 改为注入**可控时钟**，直接断言契约：一旦时钟越过聚合截止时间，继续滴入的字节不得再被接收。
+     *
+     * 保留的协议断言：EOF 必须到达、确实有慢字节进入过 header 窗口、且不得触达上游。
+     */
     @Test fun `continuous slow header bytes cannot extend the aggregate header deadline`() {
         MockWebServer().use { upstream ->
             upstream.start()
-            val bridge = MpvHttpBridge(client(), headerTimeoutMs = 180)
+            val clock = java.util.concurrent.atomic.AtomicLong(0L)
+            val bridge = MpvHttpBridge(client(), headerTimeoutMs = 180, nanoTime = { clock.get() })
             val writer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
             val sent = java.util.concurrent.atomic.AtomicInteger()
             try {
                 val url = bridge.start(upstream.url("/media").toString(), emptyMap())
                 Socket("127.0.0.1", URI(url).port).use { local ->
-                    local.soTimeout = 1_000
+                    // 读超时仅作为"永不挂死"的兜底，不作为判据
+                    local.soTimeout = 5_000
                     local.getOutputStream().write("GET ${URI(url).path} HTTP/1.1\r\nX-Slow: ".toByteArray())
                     local.getOutputStream().flush()
-                    val started = System.nanoTime()
                     val dripping = writer.scheduleAtFixedRate({
-                        runCatching { local.getOutputStream().write('x'.code); local.getOutputStream().flush(); sent.incrementAndGet() }
+                        runCatching {
+                            local.getOutputStream().write('x'.code)
+                            local.getOutputStream().flush()
+                            sent.incrementAndGet()
+                        }
                     }, 0, 20, TimeUnit.MILLISECONDS)
                     try {
-                        assertEquals("server closes despite continued bytes well within idle timeout", -1, local.getInputStream().read())
+                        // 先让若干字节确实进入 header 窗口（证明这条路径真的被走到了）
+                        val bounded = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+                        while (sent.get() < 3 && System.nanoTime() < bounded) Thread.onSpinWait()
                         assertTrue("actual slow-byte traffic reached the header window", sent.get() >= 3)
-                        assertTrue("aggregate deadline must expire before the client's read timeout",
-                            System.nanoTime() - started < TimeUnit.MILLISECONDS.toNanos(800))
-                        assertEquals(0, upstream.requestCount)
+
+                        // 越过聚合截止时间：此后不得再接收任何字节
+                        clock.set(TimeUnit.MILLISECONDS.toNanos(1_000))
+
+                        assertEquals(
+                            "server closes despite continued bytes well within idle timeout",
+                            -1,
+                            local.getInputStream().read(),
+                        )
+                        assertEquals("aggregate deadline must not reach upstream", 0, upstream.requestCount)
                     } finally { dripping.cancel(true) }
                 }
             } finally { bridge.stop(); writer.shutdownNow(); assertTrue(writer.awaitTermination(3, TimeUnit.SECONDS)) }

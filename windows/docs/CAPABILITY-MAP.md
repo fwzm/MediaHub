@@ -91,7 +91,7 @@ release-blocker: none
 | 内封 / 外挂字幕（SRT/ASS/SSA/VTT） | EXECUTED_PASS（外挂字幕经真实文件对话框加载，列表与提示均实测） |
 | 服务端外挂字幕（Emby/Jellyfin sidecar） | IMPLEMENTED_UNVERIFIED（Provider 取字节 → 临时落盘 → 引擎 `sub-add auto`；Mock 单测通过，真实服务器未跑 GUI 验收） |
 | 多版本片源选择（跳过仅转码源，全转码时明确报错） | IMPLEMENTED_UNVERIFIED（Mock 单测覆盖选择顺序、仅直串流、全部仅转码报错；真实多版本条目未验收） |
-| 字幕样式（字体/字号/颜色/描边/位置/延迟/ASS 覆盖） | IMPLEMENTED_UNVERIFIED |
+| 字幕样式（字体/字号/颜色/描边/位置/延迟/ASS 覆盖） | EXECUTED_PASS（`MpvSubtitleStyleTests`：无窗口 libmpv 逐项回读属性，并断言越界值被钳制） |
 | 全屏切换 | IMPLEMENTED_UNVERIFIED（未截图确认） |
 | 播放进度恢复 | EXECUTED_PASS（真实 Jellyfin 12.2 与官方 Emby 4.10：中断回写 → 完全重启 → 引擎从服务端位置恢复） |
 | 剧集自动连播下一集（含跨季） | EXECUTED_PASS（[W9-EVIDENCE.md](W9-EVIDENCE.md)：Emby 35/35 + Jellyfin 35/35，覆盖同季跨集、跨季、关闭开关负向） |
@@ -109,10 +109,10 @@ release-blocker: none
 | 左侧导航：首页 / 媒体库 / 搜索 / 继续观看 / 媒体源 / 设置 | EXECUTED_PASS |
 | 媒体库列表（多源 + 来源标签） | EXECUTED_PASS |
 | 海报墙（虚拟化 / 懒加载 / 占位图 / 分页预取） | EXECUTED_PASS（40 项） |
-| 图片缓存（内存上限 + 磁盘 TTL + 容量上限 + 在途去重） | IMPLEMENTED_UNVERIFIED |
+| 图片缓存（内存上限 + 磁盘 TTL + 容量上限 + 在途去重） | IMPLEMENTED_UNVERIFIED（磁盘上限 / TTL / 覆盖写与清空计量 / 孤儿 `.tmp` 清理已由 `ArtworkDiskCacheTests` 覆盖；内存条目上限与在途去重仍无独立自动化证据） |
 | 电影详情页（真实流信息） | EXECUTED_PASS |
 | 季 / 集导航 | EXECUTED_PASS（[W9-EVIDENCE.md](W9-EVIDENCE.md)：U2 在真实 Emby 4.10.2 / Jellyfin 12.2 上走「媒体库→库→剧→第 1 季→S01E01」，两服各 35/35；证据覆盖问题见 [W12-DOC-AUDIT.md](W12-DOC-AUDIT.md)） |
-| 搜索（多源 / 部分失败提示 / 取消过期请求） | IMPLEMENTED_UNVERIFIED |
+| 搜索（多源 / 部分失败提示 / 取消过期请求） | IMPLEMENTED_UNVERIFIED（服务端搜索路径已由 `MockServerIntegrationTests` 断言 `SearchTerm` 编码与服务端过滤；部分失败提示、取消过期请求仍无自动化证据；真服未测） |
 | 继续观看（服务端 resume，跨来源） | EXECUTED_PASS（[W9-EVIDENCE.md](W9-EVIDENCE.md)：Emby 41/41 + Jellyfin 41/41（`A8EDD448`，含 P0.9 夹具封面就绪 / P2.6 海报真实加载），真实进度→列表→续播→已看完消失；卡片海报懒加载已实现） |
 | 收藏（详情页 + 我的收藏页） | EXECUTED_PASS（[W9-EVIDENCE.md](W9-EVIDENCE.md)：Emby 24/24 + Jellyfin 24/24，写端点 `FavoriteItems`，重启后保持） |
 | 深色 / 浅色主题、多 DPI、窗口自适应 | IMPLEMENTED_UNVERIFIED（150% DPI 下已实测布局） |

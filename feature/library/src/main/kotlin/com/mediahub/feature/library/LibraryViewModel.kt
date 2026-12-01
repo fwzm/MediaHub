@@ -15,6 +15,8 @@ import com.mediahub.model.MediaSort
 import com.mediahub.model.MediaQueryCapabilities
 import com.mediahub.model.MediaSortField
 import com.mediahub.model.PageRequest
+import com.mediahub.model.PagedResult
+import com.mediahub.provider.api.ProviderErrorText
 import com.mediahub.provider.api.MediaProviderRegistry
 import com.mediahub.provider.api.ProviderException
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -78,7 +80,14 @@ sealed interface LibraryUiState {
         val filterFields: List<MediaFilterField> = emptyList(),
     ) : LibraryUiState
 
-    data class Error(val message: String) : LibraryUiState
+    data class Error(
+        val message: String,
+        val reauthorizeDirectory: Boolean = false,
+        /** 结构化错误码（审计条目 83）：供 UI 用共享映射给出准确文案。 */
+        val errorCode: ProviderException.ErrorCode? = null,
+        /** 仅 [ProviderException.ErrorCode.HTTP] 有值。 */
+        val httpStatus: Int? = null,
+    ) : LibraryUiState
 }
 
 @HiltViewModel
@@ -125,6 +134,10 @@ class LibraryViewModel @Inject constructor(
     /** 当前筛选（1D）：默认不过滤；**容器作用域**——进子级重置、回父级恢复。 */
     private var currentFilter: MediaFilter = MediaFilter()
 
+    /** Keep the last working selection until the pending query succeeds. */
+    private var sortRollbackOnFailure: MediaSort? = null
+    private var filterRollbackOnFailure: MediaFilter? = null
+
     /** 导航代数：每次 openFolder/goToParent/load 递增，用于 race guard。 */
     private var navigationGeneration = 0
 
@@ -142,6 +155,8 @@ class LibraryViewModel @Inject constructor(
         loadJob?.cancel()
         loadMoreJob?.cancel()
         navigationGeneration++
+        sortRollbackOnFailure = null
+        filterRollbackOnFailure = null
         // Filter 容器作用域：push 父帧（含父筛选），子容器筛选重置为不过滤
         folderStack.addLast(NavigationFrame(currentFolder, currentFilter))
         currentFolder = folder
@@ -155,6 +170,8 @@ class LibraryViewModel @Inject constructor(
         loadJob?.cancel()
         loadMoreJob?.cancel()
         navigationGeneration++
+        sortRollbackOnFailure = null
+        filterRollbackOnFailure = null
         // Filter 容器作用域：pop 恢复父帧的筛选状态
         val frame = folderStack.removeLastOrNull()
         currentFolder = frame?.folder
@@ -183,7 +200,11 @@ class LibraryViewModel @Inject constructor(
                     ?: throw ProviderException.NotYetImplemented(serverId, "该媒体源类型")
                 val page = PageRequest(offset = snapshotOffset, limit = 200)
                 val queryProvider = handle.query
-                val result = if (queryProvider != null) {
+                val browse = handle.browse
+                val result = if (browse != null && (snapshotFolder != null || handle.library == null)) {
+                    // Continue on the same browsing API chosen by the initial folder/root listing.
+                    browse.listFolder(snapshotFolder, page)
+                } else if (queryProvider != null) {
                     // 排序与筛选都下沉服务器；续页沿用同一快照（RANDOM 除外，见 Provider 快照语义）
                     queryProvider.getItems(
                         snapshotParent,
@@ -201,7 +222,7 @@ class LibraryViewModel @Inject constructor(
                 // 追加并去重（按 id）
                 val state = _uiState.value as? LibraryUiState.Content ?: return@launch
                 val existingIds = (state.items.map { it.id }).toSet()
-                val newItems = result.items.filter { it.id !in existingIds }
+                val newItems = result.items.distinctByValidId { it.id }.filter { it.id !in existingIds }
                 nextOffset = result.nextOffset
                 _uiState.value = state.copy(
                     items = state.items + newItems,
@@ -230,6 +251,7 @@ class LibraryViewModel @Inject constructor(
      */
     fun onSortSelected(sort: MediaSort) {
         if (sort.field == currentSort.field && sort.direction == currentSort.direction) return
+        if (sortRollbackOnFailure == null) sortRollbackOnFailure = currentSort
         currentSort = sort
         load()
     }
@@ -244,6 +266,7 @@ class LibraryViewModel @Inject constructor(
      */
     fun onFilterSelected(filter: MediaFilter) {
         if (filter == currentFilter) return
+        if (filterRollbackOnFailure == null) filterRollbackOnFailure = currentFilter
         currentFilter = filter
         load()
     }
@@ -270,15 +293,22 @@ class LibraryViewModel @Inject constructor(
                 val library = handle.library
                 val browse = handle.browse
                 when {
-                    library != null && libraryId == "root" -> {
-                        val libraries = library.getLibraries()
+                    library != null && libraryId == "root" && snapshotFolder == null -> {
+                        val rawLibraries = library.getLibraries()
+                        if (snapshotGen != navigationGeneration ||
+                            (currentFolder?.id ?: libraryId) != snapshotParent) return@launch
+                        val libraries = rawLibraries.distinctByValidId { it.id }
+                        // 整页都缺 Id / 都是重复 Id：给可见错误态，不渲染空列表掩盖畸形响应。
+                        if (rawLibraries.isNotEmpty() && libraries.isEmpty()) {
+                            throw ProviderException.Parse(serverId)
+                        }
                         _uiState.value = LibraryUiState.Libraries(
                             libraries = libraries,
                             libraryName = libraryName.ifBlank { server.displayName },
                         )
                     }
 
-                    library != null -> {
+                    library != null && (snapshotFolder == null || browse == null) -> {
                         val queryProvider = handle.query
                         val result = if (queryProvider != null) {
                             // 排序与筛选都下沉服务器（分页前执行）；无 Query 能力回退旧接口
@@ -297,7 +327,7 @@ class LibraryViewModel @Inject constructor(
                         // 能力自述：支持排序/筛选的源给菜单（按能力过滤），否则隐藏入口
                         val caps: MediaQueryCapabilities? = queryProvider?.capabilities
                         _uiState.value = LibraryUiState.Content(
-                            items = result.items,
+                            items = sanitizedItems(result),
                             libraryName = libraryName.ifBlank { server.displayName },
                             currentFolder = currentFolder,
                             canGoUp = folderStack.isNotEmpty(),
@@ -316,7 +346,7 @@ class LibraryViewModel @Inject constructor(
                         if (currentParent != snapshotParent) return@launch
                         nextOffset = result.nextOffset
                         _uiState.value = LibraryUiState.Content(
-                            items = result.items,
+                            items = sanitizedItems(result),
                             libraryName = libraryName.ifBlank { server.displayName },
                             currentFolder = currentFolder,
                             canGoUp = folderStack.isNotEmpty(),
@@ -326,18 +356,53 @@ class LibraryViewModel @Inject constructor(
 
                     else -> throw ProviderException.NotYetImplemented(serverId, "该数据源的浏览能力尚未接入")
                 }
+                if (snapshotGen == navigationGeneration) {
+                    sortRollbackOnFailure = null
+                    filterRollbackOnFailure = null
+                }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 if (snapshotGen != navigationGeneration) return@launch
+                sortRollbackOnFailure?.let { currentSort = it }
+                filterRollbackOnFailure?.let { currentFilter = it }
+                sortRollbackOnFailure = null
+                filterRollbackOnFailure = null
                 logger.w(LogTag.UI, "加载媒体库失败 serverId=$serverId", e)
-                _uiState.value = LibraryUiState.Error(userMessage(e))
+                val provider = e as? ProviderException
+                _uiState.value = LibraryUiState.Error(
+                    message = userMessage(e),
+                    reauthorizeDirectory = e is ProviderException.DirectoryAccessRequired,
+                    errorCode = provider?.code,
+                    httpStatus = (provider as? ProviderException.Http)?.statusCode,
+                )
             }
         }
     }
 
     private fun userMessage(e: Exception): String = when (e) {
         // A2-4 第 4 项：非 ProviderException 的 message 可能含 URL/Token 等敏感文本，一律不透传
-        is ProviderException -> e.message ?: "加载失败"
+        is ProviderException -> ProviderErrorText.from(e)
         else -> "加载失败"
+    }
+
+    /**
+     * 按 id 去重并丢弃缺失 id 的条目（单条畸形不牵连整页）。
+     *
+     * 兼容服可能返回重复 Id / 缺 Id 的条目；Compose 的 LazyVerticalGrid 以 id 作 key，
+     * 重复或空白 key 会直接抛 IllegalArgumentException（用户条目 89 / 审计 79 的闪退路径）。
+     */
+    private fun <T> List<T>.distinctByValidId(id: (T) -> String): List<T> {
+        val seen = HashSet<String>()
+        return filter { item ->
+            val key = id(item)
+            key.isNotBlank() && seen.add(key)
+        }
+    }
+
+    /** 条目页统一入口：去重后为空但原始页非空 → Parse 错误态（而不是空网格）。 */
+    private fun sanitizedItems(result: PagedResult<MediaItem>): List<MediaItem> {
+        val items = result.items.distinctByValidId { it.id }
+        if (result.items.isNotEmpty() && items.isEmpty()) throw ProviderException.Parse(serverId)
+        return items
     }
 }

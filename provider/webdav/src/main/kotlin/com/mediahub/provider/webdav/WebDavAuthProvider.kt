@@ -22,7 +22,7 @@ import kotlinx.coroutines.withContext
  * 每次请求都携带 Basic 凭据，因此：
  * - 密码进 [com.mediahub.core.security.CredentialVault]，**不写入** TokenStore
  *   （不伪造 access/refresh token；[TokenStore] 只用于 logout 时的会话清理）；
- * - "认证验证" = 对根目录做 `PROPFIND Depth: 0`，要求 2xx；验证通过才落盘凭据；
+ * - "认证验证" = `PROPFIND Depth: 0` 的有效 DAV 响应，包含同 origin 的配置根及成功状态；通过才落盘；
  * - `restoreSession` 在读不到密码时直接 [AuthSessionState.SignedOut]，
  *   绝不以匿名请求代替已失效会话。
  */
@@ -47,7 +47,6 @@ internal class WebDavAuthProvider(
             return AuthResult.Failure(ProviderException.AuthFailed(server.id, "用户名不能为空"))
         }
 
-        val header = WebDavAuth.basicHeader(username, password)
         val rootUrl = WebDavUrls.normalizeBase(server.baseUrl)
         if (rootUrl.isBlank()) {
             return AuthResult.Failure(ProviderException.AuthFailed(server.id, "服务器地址为空"))
@@ -59,7 +58,7 @@ internal class WebDavAuthProvider(
         val attemptIdentity = credentialStore.identityOf(server)
 
         try {
-            api.propfind(rootUrl, depth = 0, authorization = header)
+            requireRootResponse(rootUrl, username, password)
         } catch (e: CancellationException) {
             throw e
         } catch (e: ProviderException.AuthExpired) {
@@ -67,7 +66,7 @@ internal class WebDavAuthProvider(
             return AuthResult.Failure(ProviderException.AuthFailed(server.id, "用户名或密码错误"))
         } catch (e: ProviderException) {
             logger.w(LogTag.AUTH, "WebDAV 认证探测失败 serverId=${server.id} code=${e.code}")
-            return AuthResult.Failure(e)
+            return AuthResult.Failure(authProbeFailure(e))
         }
 
         // 只有真实 2xx 验证通过且身份未被取代才落盘凭据（fail-closed）。
@@ -87,11 +86,52 @@ internal class WebDavAuthProvider(
         return AuthResult.Success(MediaUser(serverId = server.id, userId = username, displayName = username))
     }
 
+    /**
+     * 认证探测：首个受保护请求一律 UTF-8（无损；对 ASCII 与历史编码字节完全一致）。
+     * 只有当 401 的 Basic challenge **未**声明 `charset="UTF-8"`、且凭据可由
+     * ISO-8859-1 无损表示时，才追加一次 ISO-8859-1 重试（兼容按 RFC 2617 历史默认
+     * 比较字节的老 NAS）；其余情况原样上抛，不做有损重试，也不重复同一请求。
+     */
+    private suspend fun requireRootResponse(rootUrl: String, username: String, password: String) {
+        try {
+            requireRootResponse(rootUrl, WebDavAuth.basicHeader(username, password))
+        } catch (e: ProviderException.AuthExpired) {
+            val retry = WebDavAuth.basicHeaderLatin1OrNull(username, password)
+            if (retry == null || !WebDavAuth.isBasicChallenge(e.challenge) || WebDavAuth.declaresUtf8(e.challenge)) throw e
+            requireRootResponse(rootUrl, retry)
+        }
+    }
+
+    private suspend fun requireRootResponse(rootUrl: String, authorization: String) {
+        val resources = api.propfind(rootUrl, depth = 0, authorization = authorization)
+        if (!WebDavRootEvidence.isRepresented(rootUrl, resources)) throw ProviderException.Parse(server.id)
+    }
+
     override suspend fun refreshSession(): AuthResult = when (val state = restoreSession()) {
         is AuthSessionState.Authenticated -> AuthResult.Success(state.user)
         is AuthSessionState.Error ->
             AuthResult.Failure(ProviderException.AuthFailed(server.id, state.message))
         else -> AuthResult.Failure(ProviderException.AuthRequired(server.id))
+    }
+
+    /**
+     * 认证探测的失败文案必须与 [restoreSession] 一致：403 是「没有访问权限」，
+     * 404/410 是「地址不是有效的 WebDAV 目录」，5xx 是服务器错误。
+     * 不能把裸 HTTP 状态码或含服务器地址的原始文案直接抛给用户。
+     * 401 已在上游按 AuthExpired 单独处理；网络错误保留可重试语义。
+     */
+    private fun authProbeFailure(e: ProviderException): ProviderException = when (e) {
+        is ProviderException.Http -> when {
+            e.statusCode == 403 -> ProviderException.AuthFailed(server.id, "没有访问权限")
+            e.statusCode >= 500 ->
+                ProviderException.AuthFailed(server.id, "服务器错误（HTTP ${e.statusCode}）")
+            else -> ProviderException.AuthFailed(server.id, "服务器返回 HTTP ${e.statusCode}")
+        }
+        is ProviderException.NotFound ->
+            ProviderException.AuthFailed(server.id, "地址不是有效的 WebDAV 目录")
+        is ProviderException.Parse ->
+            ProviderException.AuthFailed(server.id, "服务器响应不是有效的 WebDAV 内容")
+        else -> e
     }
 
     override suspend fun restoreSession(): AuthSessionState {
@@ -107,11 +147,7 @@ internal class WebDavAuthProvider(
             return AuthSessionState.Error(AuthSessionErrorKind.INVALID_RESPONSE, "服务器地址为空")
         }
         return try {
-            api.propfind(
-                rootUrl,
-                depth = 0,
-                authorization = WebDavAuth.basicHeader(username, credential.password),
-            )
+            requireRootResponse(rootUrl, username, credential.password)
             // 迟到 2xx（A3-2）：响应到达时身份/世代已变 → 不得复活旧用户状态。
             // 世代推进覆盖：较新登录（含同身份重登，旧密码已失效）、登出/删除、
             // restore 失效——一律回 SignedOut 交由上层重新认证。

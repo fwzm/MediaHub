@@ -1,6 +1,8 @@
 package com.mediahub.feature.settings.sync
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -32,6 +34,23 @@ class SourceSyncPassphraseScreenTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun selectingAnotherArchiveWithTheSameNameClearsThePassphrase() {
+        val prompt = mutableStateOf(SourceSyncArchivePrompt(visible = true, fileName = "same.mharchive", selectionId = 1))
+        composeRule.setContent {
+            MaterialTheme {
+                SourceSyncImportScreen(
+                    state = SourceSyncImportState(), onPick = {}, onPreview = {},
+                    onDecide = { _, _ -> }, onApply = {}, onBack = {}, archivePrompt = prompt.value,
+                )
+            }
+        }
+        composeRule.onNodeWithTag(SourceSyncImportTags.PASSPHRASE).performScrollTo().performTextInput("fixture passphrase")
+        composeRule.runOnIdle { prompt.value = prompt.value.copy(selectionId = 2) }
+        assertEquals("", composeRule.onNodeWithTag(SourceSyncImportTags.PASSPHRASE)
+            .performScrollTo().fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    }
 
     @Test
     fun noPassphraseCardIsRenderedWhenThePickerDidNotSeeAnArchive() {

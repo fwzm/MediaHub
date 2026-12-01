@@ -43,7 +43,7 @@ class SourceSyncImportViewModel @Inject constructor(
     clientIdentity: ClientIdentity,
     credentialVault: CredentialVault,
     providerRegistry: MediaProviderRegistry,
-    backupFileStore: BackupFileStore,
+    private val backupFileStore: BackupFileStore,
     baselineStore: ISourceSyncBaselineStore,
     sourceRemover: SourceSyncSourceRemover,
     // W6-101：App 里由 Hilt 提供 CompositeLogger（LogcatLogger + MemoryLogger(LogBuffer)），
@@ -75,7 +75,7 @@ class SourceSyncImportViewModel @Inject constructor(
      */
     private val receiveController = SourceSyncReceiveController(
         port = SourceSyncTransferReceivePort(),
-        onEnvelope = { envelopeJson, fileName -> session.loadEnvelope(envelopeJson, fileName) },
+        onEnvelope = { envelopeJson, fileName -> acceptIncomingEnvelope(envelopeJson, fileName) },
     )
 
     /** 接收区块的四态（Idle / Receiving / Received / Rejected / Failed）。 */
@@ -90,7 +90,7 @@ class SourceSyncImportViewModel @Inject constructor(
      */
     private val listenerController = SourceSyncListenerController(
         factory = SourceSyncListenerImportFactory(),
-        onEnvelope = { envelopeJson, fileName -> session.loadEnvelope(envelopeJson, fileName) },
+        onEnvelope = { envelopeJson, fileName -> acceptIncomingEnvelope(envelopeJson, fileName) },
     )
 
     /** 监听区块的六态（Idle / Listening / Receiving / Received / Rejected / Failed）。 */
@@ -199,7 +199,7 @@ class SourceSyncImportViewModel @Inject constructor(
      */
     private val archiveExportController = SourceSyncArchiveExportController(
         exportPort = SourceSyncArchiveExportPort { passphrase ->
-            SourceSyncArchiveExport.of(sourceSyncService.export(), passphrase)
+            withContext(Dispatchers.Default) { SourceSyncArchiveExport.of(sourceSyncService.export(), passphrase) }
         },
         filePort = SourceSyncArchiveFilePort { uriString, bytes ->
             when (val written = backupFileStore.write(uriString, bytes)) {
@@ -233,11 +233,34 @@ class SourceSyncImportViewModel @Inject constructor(
      * 两条路：加密归档进口令流程（[SourceSyncArchiveController.offer] 返回 true，本方法到此为止）；
      * 其余按 UTF-8 文本原样交给 [loadEnvelope]——与 W6-63 之前的明文路径逐字节一致。
      */
+    private var documentGeneration = 0L
+
     fun loadPickedDocument(documentBytes: ByteArray, fileName: String) {
+        documentGeneration++
+        session.reset()
         if (archiveController.offer(documentBytes, fileName)) return
         val text = documentBytes.toString(Charsets.UTF_8)
         if (text.isBlank()) return
         loadEnvelope(text, fileName)
+    }
+
+    /** Uses the existing bounded IO reader; an obsolete picker read cannot replace a newer input. */
+    fun readPickedDocument(uriString: String) {
+        val owner = ++documentGeneration
+        archiveController.clear()
+        session.reset()
+        viewModelScope.launch {
+            val limit = com.mediahub.core.common.archive.ArchiveHeader.MAX_PAYLOAD_BYTES +
+                com.mediahub.core.common.archive.ArchiveHeader.MAX_HEADER_BYTES + 64
+            val loaded = backupFileStore.readBounded(uriString, limit)
+            if (owner != documentGeneration) return@launch
+            when (loaded) {
+                is BackupFileStore.ReadResult.Read -> loadPickedDocument(loaded.bytes, loaded.fileName)
+                BackupFileStore.ReadResult.TooLarge -> session.requirePassphrase("document-too-large", "文件超过允许大小")
+                BackupFileStore.ReadResult.Empty -> session.requirePassphrase("document-empty", "文件为空")
+                is BackupFileStore.ReadResult.ReadFailed -> session.requirePassphrase("document-read-failed", "无法读取所选文件")
+            }
+        }
     }
 
     /**
@@ -249,7 +272,7 @@ class SourceSyncImportViewModel @Inject constructor(
     fun unlockArchive(passphrase: String) {
         if (passphrase.isBlank()) return
         viewModelScope.launch {
-            withContext(Dispatchers.Default) { archiveController.unlock(passphrase) }
+            archiveController.unlock(passphrase)
         }
     }
 
@@ -257,6 +280,12 @@ class SourceSyncImportViewModel @Inject constructor(
     fun loadEnvelope(envelopeJson: String, fileName: String? = null) {
         receiveController.clear()
         listenerController.clearResult()
+        acceptIncomingEnvelope(envelopeJson, fileName)
+    }
+
+    private fun acceptIncomingEnvelope(envelopeJson: String, fileName: String?) {
+        documentGeneration++
+        archiveController.clear()
         session.loadEnvelope(envelopeJson, fileName)
     }
 
@@ -371,7 +400,7 @@ class SourceSyncImportViewModel @Inject constructor(
      */
     fun prepareArchiveExport(passphrase: String) {
         viewModelScope.launch {
-            withContext(Dispatchers.Default) { archiveExportController.prepare(passphrase) }
+            archiveExportController.prepare(passphrase)
         }
     }
 
@@ -391,6 +420,7 @@ class SourceSyncImportViewModel @Inject constructor(
     }
 
     fun reset() {
+        documentGeneration++
         session.reset()
         archiveController.clear()
         archiveExportController.dismiss()
@@ -409,6 +439,7 @@ class SourceSyncImportViewModel @Inject constructor(
      * 发送端不占端口：连接随 viewModelScope 取消关闭，所以这里只清结论、不做别的。
      */
     override fun onCleared() {
+        documentGeneration++
         archiveController.clear()
         archiveExportController.dismiss()
         listenerController.stop()

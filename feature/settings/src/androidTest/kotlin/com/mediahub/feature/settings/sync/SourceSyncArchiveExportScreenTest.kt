@@ -1,6 +1,8 @@
 package com.mediahub.feature.settings.sync
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -32,6 +34,27 @@ class SourceSyncArchiveExportScreenTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun dismissingAndReopeningTheCardClearsThePassphrase() {
+        val state = mutableStateOf<SourceSyncArchiveExportState>(SourceSyncArchiveExportState.AwaitingPassphrase())
+        composeRule.setContent {
+            MaterialTheme {
+                SourceSyncImportScreen(
+                    state = SourceSyncImportState(), onPick = {}, onPreview = {},
+                    onDecide = { _, _ -> }, onApply = {}, onBack = {},
+                    archiveExportState = state.value,
+                    onExportDismiss = { state.value = SourceSyncArchiveExportState.Idle },
+                    onExportRequest = { state.value = SourceSyncArchiveExportState.AwaitingPassphrase() },
+                )
+            }
+        }
+        composeRule.onNodeWithTag(SourceSyncImportTags.EXPORT_PASSPHRASE).performScrollTo().performTextInput("fixture passphrase")
+        composeRule.onNodeWithTag(SourceSyncImportTags.EXPORT_DISMISS).performScrollTo().performClick()
+        composeRule.onNodeWithTag(SourceSyncImportTags.EXPORT_ACTION).performScrollTo().performClick()
+        assertEquals("", composeRule.onNodeWithTag(SourceSyncImportTags.EXPORT_PASSPHRASE)
+            .performScrollTo().fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    }
 
     @Test
     fun theCollapsedCardShowsOnlyTheExportButton() {

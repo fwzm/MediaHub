@@ -631,7 +631,7 @@ class SourceSyncApplyRoundTest {
         val lines = logs.snapshot()
         assertEquals(1, lines.count { it.startsWith("[I][DATABASE]") })
         assertEquals(
-            "[W][DATABASE] sync-entry-withheld:sync-secret:secrets-require-approval",
+            "[W][DATABASE] sync-entry-withheld:\"sync-secret\":secrets-require-approval",
             lines.first(),
         )
         assertEquals(
@@ -699,8 +699,8 @@ class SourceSyncApplyRoundTest {
         // 逐条行按拒绝顺序排在前面，汇总行永远最后一行。
         assertEquals(
             listOf(
-                "[W][DATABASE] sync-entry-refused:sync-a:create:local-source-write-failed:IllegalStateException",
-                "[W][DATABASE] sync-entry-refused:sync-b:create:local-source-write-failed:IllegalStateException",
+                "[W][DATABASE] sync-entry-refused:\"sync-a\":create:local-source-write-failed:IllegalStateException",
+                "[W][DATABASE] sync-entry-refused:\"sync-b\":create:local-source-write-failed:IllegalStateException",
                 "[I][DATABASE] sync-round-applied:device=device-windows snapshot=snap-windows" +
                     " applied=0 skipped=0 withheld=0 refused=2 removed=0",
             ),
@@ -726,13 +726,32 @@ class SourceSyncApplyRoundTest {
         assertEquals(2, report.withheld)
         assertEquals(
             listOf(
-                "[W][DATABASE] sync-entry-withheld:sync-secret:secrets-require-approval",
-                "[W][DATABASE] sync-entry-withheld:sync-unknown:unknown-source-type",
+                "[W][DATABASE] sync-entry-withheld:\"sync-secret\":secrets-require-approval",
+                "[W][DATABASE] sync-entry-withheld:\"sync-unknown\":unknown-source-type",
                 "[I][DATABASE] sync-round-applied:device=device-windows snapshot=snap-windows" +
                     " applied=0 skipped=0 withheld=2 refused=0 removed=0",
             ),
             logs.snapshot(),
         )
+    }
+
+    @Test
+    fun opaque_identity_suffixes_preserve_reason_codes_after_redaction() {
+        for (identity in listOf("sync-secret", "sync-token", "sync-password")) {
+            val logs = LogBuffer()
+            val logger = MemoryLogger(logs)
+            logger.w(com.mediahub.core.logging.LogTag.DATABASE,
+                SourceSyncWithheldSource(identity, "unknown-source-type").logLine())
+            assertEquals(
+                "[W][DATABASE] sync-entry-withheld:\"$identity\":unknown-source-type",
+                logs.snapshot().single(),
+            )
+        }
+        val logs = LogBuffer()
+        MemoryLogger(logs).w(com.mediahub.core.logging.LogTag.DATABASE,
+            SourceSyncRefusal("sync-token=must-stay-private", SourceSyncAction.CREATE, "local-source-write-failed").logLine())
+        assertFalse(logs.snapshot().single().contains("must-stay-private"))
+        assertTrue(logs.snapshot().single().endsWith(":create:local-source-write-failed"))
     }
 
     @Test
@@ -742,10 +761,10 @@ class SourceSyncApplyRoundTest {
         val withheld = SourceSyncWithheldSource("", "unknown-source-type")
 
         assertEquals(
-            "sync-entry-refused:no-identity:create:missing-sync-source-id",
+            "sync-entry-refused:\"no-identity\":create:missing-sync-source-id",
             refusal.logLine(),
         )
-        assertEquals("sync-entry-withheld:no-identity:unknown-source-type", withheld.logLine())
+        assertEquals("sync-entry-withheld:\"no-identity\":unknown-source-type", withheld.logLine())
     }
 
     @Test
@@ -790,8 +809,8 @@ class SourceSyncApplyRoundTest {
         assertEquals(1, report.withheld)
         assertEquals(1, report.refused)
         val joined = logs.snapshot().joinToString("\n")
-        assertTrue(joined.contains("sync-entry-refused:sync-del:delete:local-delete-not-supported"))
-        assertTrue(joined.contains("sync-entry-withheld:sync-secret:secrets-require-approval"))
+        assertTrue(joined.contains("sync-entry-refused:\"sync-del\":delete:local-delete-not-supported"))
+        assertTrue(joined.contains("sync-entry-withheld:\"sync-secret\":secrets-require-approval"))
         // 内部标识与稳定码可以进日志；来源名字、端点地址、凭据片段一律不进（D6）。
         assertFalse(joined.contains("来源 sync-a"))
         assertFalse(joined.contains("来源 sync-secret"))

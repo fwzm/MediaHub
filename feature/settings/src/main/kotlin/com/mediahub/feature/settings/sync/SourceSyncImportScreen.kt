@@ -1,8 +1,5 @@
 package com.mediahub.feature.settings.sync
 
-import android.content.Context
-import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -275,16 +271,12 @@ fun SourceSyncImportRoute(
     val sendState by viewModel.sendState.collectAsStateWithLifecycle()
     val archivePrompt by viewModel.archivePrompt.collectAsStateWithLifecycle()
     val archiveExportState by viewModel.archiveExportState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     // W6-84：扣住/拒写条目旁边的「复制身份」把对端给的身份原文放进剪贴板，
     // 用户要拿它去对端机器上找这条来源 —— 界面上是纯文本，选不中、抄不走。
     val clipboard = LocalClipboardManager.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val loaded = readPickedDocument(context, uri)
-            if (loaded != null) {
-                viewModel.loadPickedDocument(loaded.first, loaded.second)
-            }
+            viewModel.readPickedDocument(uri.toString())
         }
     }
     // W6-64：导出产物一旦就绪就拉起系统保存位置选择器（与备份页同一范式：
@@ -452,7 +444,7 @@ fun SourceSyncImportScreen(
             if (archivePrompt.visible) {
                 // 口令只活在这个分支的局部状态里：卡片一消失（解开、重选、离开页面）它就被丢弃，
                 // 不写 StateFlow、不落盘、不进日志。PBKDF2 在 ViewModel 里跑，这里只管输入。
-                var passphrase by remember { mutableStateOf("") }
+                var passphrase by remember(archivePrompt.selectionId) { mutableStateOf("") }
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -561,15 +553,12 @@ fun SourceSyncImportScreen(
             }
 
             state.applied?.let { applied ->
-                Card(
+                com.mediahub.core.ui.MediaHubCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag(SourceSyncImportTags.RESULT),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    ),
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                    Column {
                         Text("导入结果", style = MaterialTheme.typography.titleSmall)
                         // W6-82：这一行是预览里的桶（计划），下一行才是这一轮真正做了什么（结果）。
                         Text(
@@ -795,15 +784,12 @@ private fun EntryCard(
     onDecide: (String, SourceSyncEntryDecision) -> Unit,
     onCopyIdentity: (String) -> Unit,
 ) {
-    Card(
+    com.mediahub.core.ui.MediaHubCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(SourceSyncImportTags.entry(entry.key)),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-        ),
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(entry.title, style = MaterialTheme.typography.bodyLarge)
             entry.detail.takeIf { it.isNotBlank() }?.let { detail ->
                 Text(
@@ -976,16 +962,12 @@ private fun ReceiveSection(
     var form by remember { mutableStateOf(SourceSyncReceiveForm()) }
     val receiving = state == SourceSyncReceiveState.Receiving
     val resultLine = SourceSyncReceiveCopy.lineOf(state)
-    Card(
+    com.mediahub.core.ui.MediaHubCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(SourceSyncImportTags.RECEIVE),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(SourceSyncReceiveCopy.TITLE, style = MaterialTheme.typography.titleSmall)
@@ -1120,16 +1102,12 @@ private fun ListenSection(
     val portLine = SourceSyncListenCopy.portLineOf(state)
     // W6-86：取消不是失败，但要有账——否则点完「取消」只见状态跳回「正在监听」。
     val cancelledLine = SourceSyncListenCopy.cancelledLineOf(state)
-    Card(
+    com.mediahub.core.ui.MediaHubCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(SourceSyncImportTags.LISTEN),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(SourceSyncListenCopy.TITLE, style = MaterialTheme.typography.titleSmall)
@@ -1370,16 +1348,12 @@ private fun SendSection(
         !form.isSecretAcceptable -> SourceSyncSendCopy.SECRET_REQUIRED
         else -> null
     }
-    Card(
+    com.mediahub.core.ui.MediaHubCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(SourceSyncImportTags.SEND),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(SourceSyncSendCopy.TITLE, style = MaterialTheme.typography.titleSmall)
@@ -1580,23 +1554,19 @@ private fun ArchiveExportSection(
     onPrepare: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var passphrase by remember { mutableStateOf("") }
-    val busy = state is SourceSyncArchiveExportState.Saving
+    var passphrase by remember(state is SourceSyncArchiveExportState.AwaitingPassphrase) { mutableStateOf("") }
+    val busy = state is SourceSyncArchiveExportState.Saving || state is SourceSyncArchiveExportState.Preparing
     val resultLine = when (state) {
         is SourceSyncArchiveExportState.Saved -> SourceSyncArchiveExportCopy.savedLineOf(state)
         is SourceSyncArchiveExportState.Failed -> SourceSyncArchiveExportCopy.failedLineOf(state.code)
         else -> null
     }
-    Card(
+    com.mediahub.core.ui.MediaHubCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(SourceSyncImportTags.EXPORT_CARD),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(SourceSyncArchiveExportCopy.TITLE, style = MaterialTheme.typography.titleSmall)
@@ -1681,25 +1651,3 @@ private fun ArchiveExportSection(
         }
     }
 }
-/**
- * 读选中文件的原始字节与文件名；读不出来返回 null（页面保持"未选文件"状态）。
- *
- * W6-63 起必须按字节读：加密归档（.mharchive）是二进制，按文本解码会把它毁掉。
- * 明文信封继续由 ViewModel 用 UTF-8 宽松解码，行为与 W6-63 之前一致。
- */
-private fun readPickedDocument(context: Context, uri: Uri): Pair<ByteArray, String>? {
-    val name = displayNameOf(context, uri)
-    val bytes = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { stream -> stream.readBytes() }
-    }.getOrNull()
-    if (bytes == null || bytes.isEmpty()) return null
-    return bytes to (name ?: uri.lastPathSegment ?: "envelope.json")
-}
-
-private fun displayNameOf(context: Context, uri: Uri): String? = runCatching {
-    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-        ?.use { cursor ->
-            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
-        }
-}.getOrNull()

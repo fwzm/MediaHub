@@ -24,7 +24,7 @@ jobs:
     # 即使仪器测试失败也保留原来的 build/unit/lint 诊断，最后再断言总门禁。
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -84,7 +84,7 @@ jobs:
           sdkmanager "platforms;android-36" "build-tools;36.0.0" > /dev/null
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon --no-parallel --max-workers=1 -Dorg.gradle.jvmargs=-Xmx2048m -Pkotlin.compiler.execution.strategy=in-process
 
       - name: Validate emulator preparation guards
         run: python3 -m unittest discover -s .github/scripts/tests -p 'test_prepare_visual_emulator.py' -v
@@ -98,9 +98,9 @@ jobs:
           python3 .github/scripts/verify-unit-tests.py --begin --report-timezone UTC --sha "$EXPECTED_HEAD" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
 
       - name: Unit tests
-        timeout-minutes: 15
+        timeout-minutes: 30
         # testDebugUnitTest 不会运行独立 Kotlin/JVM 模块的 test task。
-        run: ./gradlew testDebugUnitTest :core:model:test :provider:api:test :metadata:test --no-daemon --continue --rerun-tasks --no-build-cache
+        run: ./gradlew testDebugUnitTest :core:model:test :provider:api:test :metadata:test :core:download:test --no-daemon --continue --no-parallel --max-workers=1 -Dorg.gradle.jvmargs=-Xmx2048m -Pkotlin.compiler.execution.strategy=in-process --rerun-tasks --no-build-cache
 
       - name: Require fresh unit test evidence
         if: ${{ !cancelled() }}
@@ -185,6 +185,25 @@ jobs:
             --required-suite com.mediahub.feature.player.PlayerViewModelSubtitleCenterTest \
             --required-suite com.mediahub.player.engine.PlaybackEngineExternalSubtitleTest \
             --required-suite com.mediahub.provider.webdav.WebDavParserPlatformCompatibilityTest \
+            --required-suite com.mediahub.player.engine.PlaybackEnginePlaybackControlTest \
+            --required-suite com.mediahub.player.engine.SwitchablePlaybackEngineTest \
+            --required-suite com.mediahub.player.engine.ProgressSyncCoordinatorTest \
+            --required-suite com.mediahub.player.engine.PlaybackEngineTrackSelectionTest \
+            --required-suite com.mediahub.player.engine.TrackSelectionPlannerContractTest \
+            --required-suite com.mediahub.player.engine.TrackMapperTest \
+            --required-suite com.mediahub.player.engine.MediaRequestSnapshotTest \
+            --required-suite com.mediahub.feature.player.PlayerTrackSelectionTest \
+            --required-suite com.mediahub.player.mpv.MpvPlaybackEngineTest \
+            --required-suite com.mediahub.player.mpv.AndroidContentByteSourceTest \
+            --required-suite com.mediahub.player.mpv.MpvSubtitlePresentationTest \
+            --required-suite com.mediahub.player.mpv.MpvSubtitlePresentationLifecycleTest \
+            --required-suite com.mediahub.core.network.MpvContentBridgeTest \
+            --required-suite com.mediahub.core.network.MpvContentOwnershipTest \
+            --required-suite com.mediahub.provider.local.LocalSafProviderTest \
+            --required-suite com.mediahub.player.mpv.MpvSurfaceBindingTest \
+            --required-suite com.mediahub.app.net.ColdUserAgentStartupTest \
+            --required-suite com.mediahub.app.net.ServerUrlIndexTest \
+            --required-suite com.mediahub.feature.player.ForegroundMediaSessionControllerTest \
             --required-suite com.mediahub.core.common.pairing.PairingVectorsTest \
             --required-suite com.mediahub.core.common.pairing.PairingFrameTest \
             --required-suite com.mediahub.core.common.sync.WindowsGoldenInteropTest \
@@ -209,22 +228,60 @@ jobs:
             --required-suite com.mediahub.core.common.sync.SourceSyncTlsTest \
             --required-suite com.mediahub.core.common.sync.SourceSyncTransferListenerTest \
             --required-suite com.mediahub.core.common.sync.SourceSyncDeliveryTest \
+            --required-suite com.mediahub.feature.player.PlayerSeekBarContractTest \
+            --required-suite com.mediahub.feature.player.PlayerSeekContractRobolectricTest \
+            --required-suite com.mediahub.core.logging.RedactorTest \
+            --required-suite com.mediahub.model.MediaQueryTest \
+            --required-suite com.mediahub.core.network.ApiClientCancellationTest \
+            --required-suite com.mediahub.core.network.ApiClientSecurityTest \
+            --required-suite com.mediahub.core.network.ApiExceptionTest \
+            --required-suite com.mediahub.provider.api.ProviderExceptionTest \
+            --required-suite com.mediahub.provider.api.ProviderHandleTest \
+            --required-suite com.mediahub.provider.api.CredentialsRedactionTest \
+            --required-suite com.mediahub.feature.server.AddServerProviderSwitchTest \
+            --required-suite com.mediahub.provider.base.DefaultProviderRegistryTest \
+            --required-suite com.mediahub.feature.library.LibraryFilterViewModelTest \
+            --required-suite com.mediahub.feature.library.LibrarySortViewModelTest \
+            --required-suite com.mediahub.feature.library.LibraryMixedCapabilitiesTest \
+            --required-suite com.mediahub.feature.search.GlobalSearchViewModelTest \
+            --required-suite com.mediahub.feature.search.engine.GlobalSearchEngineTest \
+            --required-suite com.mediahub.provider.emby.EmbyLibraryProviderTest \
+            --required-suite com.mediahub.provider.emby.EmbySearchProviderTest \
             --required-suite com.mediahub.feature.settings.sync.SourceSyncSendLauncherTest \
-            --required-suite com.mediahub.core.common.sync.SourceSyncReceiptTest \
             --required-suite com.mediahub.core.common.sync.SourceSyncHostAddressTest \
+            --required-suite com.mediahub.provider.emby.EmbyAuthenticationInterleavingStressTest \
+            --required-suite com.mediahub.provider.emby.api.EmbyEndpointResolverTest \
+            --required-suite com.mediahub.provider.emby.api.EmbyAuthorizationHeaderBuilderTest \
+            --required-suite com.mediahub.provider.emby.EmbyAuthProviderTest \
+            --required-suite com.mediahub.provider.emby.EmbyProviderConnectionTest \
+            --required-suite com.mediahub.provider.jellyfin.JellyfinProviderConnectionTest \
+            --required-suite com.mediahub.core.common.sync.SourceSyncReceiptTest \
             --required-suite com.mediahub.feature.settings.sync.SourceSyncListenerControllerTest \
             --required-suite com.mediahub.core.common.sync.SourceSyncTransferClientHostTest \
+            --required-suite com.mediahub.core.network.EndpointTestServiceRedactionTest \
             --required-suite com.mediahub.core.common.sync.SourceSyncTransferMatrixTest \
             --required-suite com.mediahub.core.common.sync.SourceSyncTransferCancelTest \
             --required-suite com.mediahub.feature.settings.sync.SourceSyncReceiveLauncherTest \
+            --required-suite com.mediahub.feature.settings.sync.SourceSyncReceiveScopeCancellationTest \
             --required-suite com.mediahub.feature.settings.pairing.PairingLinkControllerTest \
             --required-suite com.mediahub.core.common.pairing.PairingTransportTlsTest \
             --required-suite com.mediahub.core.common.pairing.PairingAddressEnumeratorTest \
             --required-suite com.mediahub.core.common.sync.SourceSyncListenerCancelTest \
+            --required-suite com.mediahub.feature.settings.sync.SourceSyncListenLauncherTest \
+            --required-suite com.mediahub.feature.settings.sync.SourceSyncListenScopeCancellationTest \
+            --required-suite com.mediahub.feature.settings.pairing.PairingLinkAddressesTest \
+            --required-suite com.mediahub.feature.settings.pairing.PairingAddressSummaryTest \
             --required-suite com.mediahub.core.common.archive.ArchiveVectorsTest \
             --required-suite com.mediahub.core.common.archive.ArchiveRoundTripTest \
+            --required-suite com.mediahub.core.common.archive.ArchiveConcurrencyTest \
             --required-suite com.mediahub.core.database.sync.SourceSyncArchiveImportTest \
             --required-suite com.mediahub.core.database.sync.SourceSyncArchiveExportTest \
+            --required-suite com.mediahub.feature.settings.sync.SourceSyncArchiveControllerTest \
+            --required-suite com.mediahub.feature.settings.sync.SourceSyncArchiveExportControllerTest \
+            --required-suite com.mediahub.feature.settings.sync.SourceSyncArchiveExportCancellationTest \
+            --required-suite com.mediahub.feature.settings.sync.SourceSyncArchiveSelectionTest \
+            --required-suite com.mediahub.provider.webdav.WebDavProtocolIdentityTest \
+            --required-suite com.mediahub.provider.webdav.WebDavAuthenticationEvidenceTest \
             --required-suite com.mediahub.core.common.archive.ArchiveEdgeContractTest \
             --required-suite com.mediahub.core.common.archive.ArchiveNearLimitTest \
             --required-suite com.mediahub.core.common.pairing.PairingEdgeContractTest \
@@ -242,7 +299,7 @@ jobs:
       - name: Lint
         if: ${{ !cancelled() }}
         timeout-minutes: 15
-        run: ./gradlew lintDebug --no-daemon
+        run: ./gradlew lintDebug --no-daemon --no-parallel --max-workers=1 -Dorg.gradle.jvmargs=-Xmx2048m -Pkotlin.compiler.execution.strategy=in-process
 
       # Preserve failures as well as passes; this does not retry or change any gate.
       - name: Upload validation reports
@@ -282,7 +339,7 @@ jobs:
   visual-instrumentation:
     name: visual-instrumentation (API ${{ matrix.api-level }})
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -323,14 +380,15 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0" > /dev/null
 
       - name: Compile visual instrumentation APKs
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: >-
-          ./gradlew :core:ui:assembleDebugAndroidTest
+          timeout 20m ./gradlew :core:ui:assembleDebugAndroidTest
           :feature:player:assembleDebugAndroidTest
           :feature:settings:assembleDebugAndroidTest
           :provider:webdav:assembleDebugAndroidTest
           :core:database:assembleDebugAndroidTest
-          --no-daemon --continue --max-workers=2
+          :app:assembleDebug :app:assembleDebugAndroidTest
+          --no-daemon --continue --no-parallel --max-workers=1 -Dorg.gradle.jvmargs=-Xmx2048m -Pkotlin.compiler.execution.strategy=in-process
 
       - name: Test instrumentation evidence gate
         run: python3 -m unittest discover -s .github/scripts/tests -v
@@ -339,7 +397,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import pathlib, shutil
-          for module in ('core/ui', 'feature/player', 'feature/settings', 'provider/webdav', 'core/database'):
+          for module in ('core/ui', 'feature/player', 'feature/settings', 'provider/webdav', 'core/database', 'app'):
               shutil.rmtree(pathlib.Path(module) / 'build/outputs/androidTest-results/connected', ignore_errors=True)
           pathlib.Path('ci-evidence/instrumentation-manifest.json').unlink(missing_ok=True)
           PY
@@ -360,7 +418,7 @@ jobs:
           test -r /dev/kvm && test -w /dev/kvm
 
       - name: Run production visual paths on emulator
-        timeout-minutes: 20
+        timeout-minutes: 30
         # v2.37.0 uses Node 24 + build-tools 36, matching this project's compile SDK.
         uses: reactivecircus/android-emulator-runner@e89f39f1abbbd05b1113a29cf4db69e7540cae5a
         with:
@@ -393,6 +451,9 @@ jobs:
           path: |
             ci-evidence/
             core/ui/build/outputs/androidTest-results/
+            app/build/outputs/androidTest-results/
+            app/build/outputs/connected_android_test_additional_output/
+            app/build/reports/androidTests/
             core/ui/build/reports/androidTests/
             feature/player/build/outputs/androidTest-results/
             feature/player/build/reports/androidTests/

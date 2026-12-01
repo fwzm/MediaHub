@@ -2,8 +2,12 @@ package com.mediahub.feature.settings.sync
 
 import com.mediahub.core.common.sync.SourceSyncCancellation
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 「一次接收 = 一个可取消的 Job + 一个取消把手」这层薄壳（W6-58）。
@@ -43,9 +47,24 @@ class SourceSyncReceiveLauncher(
         val cancel = SourceSyncCancellation()
         signal = cancel
         job = scope.launch {
+            // Job cancellation alone cannot interrupt Socket.read in the IO child.
+            // This suspended sibling closes the registered socket while that read is blocked.
+            val finished = AtomicBoolean(false)
+            val closeOnCancellation = launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    if (!finished.get()) cancel.cancel()
+                }
+            }
             try {
                 receive(form, cancel)
+            } catch (cancelled: CancellationException) {
+                cancel.cancel()
+                throw cancelled
             } finally {
+                finished.set(true)
+                closeOnCancellation.cancel()
                 // 只有自己仍是「当前那条」时才清：否则会把下一次接收的把手抹掉。
                 if (signal === cancel) signal = null
             }

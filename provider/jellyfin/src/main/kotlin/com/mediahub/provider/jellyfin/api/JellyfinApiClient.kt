@@ -69,11 +69,17 @@ open class JellyfinApiClient(
         itemId: String,
         startTimeTicks: Long?,
         maxStreamingBitrate: Int?,
+        enableDirectPlay: Boolean = true,
+        mediaSourceId: String? = null,
+        subtitleStreamIndex: Int? = null,
     ): JellyfinPlaybackInfoResultDto {
         val request = JellyfinPlaybackInfoRequestDto(
             userId = userId,
             startTimeTicks = startTimeTicks?.takeIf { it > 0 },
             maxStreamingBitrate = maxStreamingBitrate,
+            enableDirectPlay = enableDirectPlay,
+            mediaSourceId = mediaSourceId,
+            subtitleStreamIndex = subtitleStreamIndex,
         )
         return apiClient.postJson(
             url = endpointResolver.endpoint("/Items").toHttpUrl().newBuilder()
@@ -219,6 +225,8 @@ open class JellyfinApiClient(
         val url = endpointResolver.endpoint("/Items").toHttpUrl().newBuilder()
             .addPathSegment(itemId)
             .addQueryParameter("UserId", userId)
+            // 多版本闭环：Jellyfin 默认不返回 MediaSources，必须显式请求。
+            .addQueryParameter("Fields", "MediaSources")
             .build()
             .toString()
         return apiClient.get(url, authenticatedHeaders(token))

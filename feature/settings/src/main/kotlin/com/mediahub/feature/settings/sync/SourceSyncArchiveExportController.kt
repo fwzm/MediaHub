@@ -2,6 +2,9 @@ package com.mediahub.feature.settings.sync
 
 import com.mediahub.core.database.sync.SourceSyncArchiveArtifact
 import com.mediahub.core.database.sync.SourceSyncArchiveExport
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,6 +17,9 @@ sealed interface SourceSyncArchiveExportState {
 
     /** 卡片展开，等用户填口令（留空 = 导出明文信封）。[error] 是上一次失败的错误行。 */
     data class AwaitingPassphrase(val error: String? = null) : SourceSyncArchiveExportState
+
+    /** 正在生成产物，重复提交被忽略。 */
+    data object Preparing : SourceSyncArchiveExportState
 
     /** 归档/明文已生成，界面据此拉起系统保存位置选择器。 */
     data class Ready(
@@ -104,6 +110,9 @@ class SourceSyncArchiveExportController(
     private val _state = MutableStateFlow<SourceSyncArchiveExportState>(SourceSyncArchiveExportState.Idle)
     val state: StateFlow<SourceSyncArchiveExportState> = _state.asStateFlow()
 
+    // State transitions are confined to the UI owner; only the ports dispatch work.
+    private var generation = 0L
+
     /** 还没写盘的字节数（测试用；不暴露内容）。 */
     val pendingByteCount: Int
         get() = (_state.value as? SourceSyncArchiveExportState.Ready)?.bytes?.size ?: 0
@@ -118,75 +127,70 @@ class SourceSyncArchiveExportController(
     /**
      * 生成产物。空白口令按「明文导出」处理（null 进端口），不下发空串。
      *
-     * 只有 AwaitingPassphrase 状态受理：避免用户在「保存中」连点两次生成两份不同字节。
+     * 口令输入或失败重试时受理；先进入 Preparing，避免挂起期间重复生成。
      */
     suspend fun prepare(passphrase: String) {
-        val current = _state.value
-        if (current !is SourceSyncArchiveExportState.AwaitingPassphrase) return
-        val effective = passphrase.takeIf { it.isNotBlank() }
-        when (val artifact = exportPort.export(effective)) {
-            is SourceSyncArchiveArtifact.Plain -> {
-                _state.value = SourceSyncArchiveExportState.Ready(
-                    bytes = artifact.json.toByteArray(Charsets.UTF_8),
-                    fileName = PLAIN_FILE_NAME,
-                    encrypted = false,
-                    sourceCount = artifact.sourceCount,
-                    skippedCount = artifact.skippedCount,
+        if (_state.value !is SourceSyncArchiveExportState.AwaitingPassphrase &&
+            _state.value !is SourceSyncArchiveExportState.Failed) return
+        val owner = ++generation
+        _state.value = SourceSyncArchiveExportState.Preparing
+        try {
+            val artifact = exportPort.export(passphrase.takeIf { it.isNotBlank() })
+            currentCoroutineContext().ensureActive()
+            if (generation != owner) return
+            _state.value = when (artifact) {
+                is SourceSyncArchiveArtifact.Plain -> SourceSyncArchiveExportState.Ready(
+                    artifact.json.toByteArray(Charsets.UTF_8), PLAIN_FILE_NAME, false,
+                    artifact.sourceCount, artifact.skippedCount,
+                )
+                is SourceSyncArchiveArtifact.Sealed -> SourceSyncArchiveExportState.Ready(
+                    artifact.bytes, SourceSyncArchiveExport.DEFAULT_FILE_NAME, true,
+                    artifact.sourceCount, artifact.skippedCount,
+                )
+                is SourceSyncArchiveArtifact.Rejected -> SourceSyncArchiveExportState.AwaitingPassphrase(
+                    error = SourceSyncArchiveExportCopy.failedLineOf(artifact.reason),
                 )
             }
-
-            is SourceSyncArchiveArtifact.Sealed -> {
-                _state.value = SourceSyncArchiveExportState.Ready(
-                    bytes = artifact.bytes,
-                    fileName = SourceSyncArchiveExport.DEFAULT_FILE_NAME,
-                    encrypted = true,
-                    sourceCount = artifact.sourceCount,
-                    skippedCount = artifact.skippedCount,
-                )
-            }
-
-            is SourceSyncArchiveArtifact.Rejected -> {
-                val line = SourceSyncArchiveExportCopy.failedLineOf(artifact.reason)
-                _state.value = SourceSyncArchiveExportState.AwaitingPassphrase(error = line)
-            }
+        } catch (cancelled: CancellationException) {
+            if (generation == owner) _state.value = SourceSyncArchiveExportState.AwaitingPassphrase()
+            throw cancelled
+        } catch (_: Exception) {
+            if (generation == owner) _state.value = SourceSyncArchiveExportState.Failed(PREPARE_FAILED)
         }
     }
 
-    /** 写盘。只有 Ready 状态受理（拿当前 Ready 的字节与文件名）。 */
+    /** One write per ready artifact. Invalidated results cannot replace a new request. */
     suspend fun save(uriString: String) {
         val ready = _state.value as? SourceSyncArchiveExportState.Ready ?: return
+        val owner = generation
         _state.value = SourceSyncArchiveExportState.Saving
-        when (val result = filePort.write(uriString, ready.bytes)) {
-            is SourceSyncArchiveWriteResult.Written -> {
-                _state.value = SourceSyncArchiveExportState.Saved(
-                    fileName = ready.fileName,
-                    encrypted = ready.encrypted,
-                    sourceCount = ready.sourceCount,
-                    skippedCount = ready.skippedCount,
-                    byteCount = ready.bytes.size,
+        try {
+            val result = filePort.write(uriString, ready.bytes)
+            currentCoroutineContext().ensureActive()
+            if (generation != owner) return
+            _state.value = when (result) {
+                SourceSyncArchiveWriteResult.Written -> SourceSyncArchiveExportState.Saved(
+                    ready.fileName, ready.encrypted, ready.sourceCount, ready.skippedCount, ready.bytes.size,
                 )
+                SourceSyncArchiveWriteResult.StreamUnavailable -> SourceSyncArchiveExportState.Failed(STREAM_UNAVAILABLE)
+                is SourceSyncArchiveWriteResult.WriteFailed -> SourceSyncArchiveExportState.Failed(WRITE_FAILED, result.cause)
             }
-
-            is SourceSyncArchiveWriteResult.StreamUnavailable -> {
-                _state.value = SourceSyncArchiveExportState.Failed(STREAM_UNAVAILABLE, null)
-            }
-
-            is SourceSyncArchiveWriteResult.WriteFailed -> {
-                _state.value = SourceSyncArchiveExportState.Failed(WRITE_FAILED, result.cause)
-            }
+        } catch (cancelled: CancellationException) {
+            if (generation == owner) _state.value = SourceSyncArchiveExportState.Idle
+            throw cancelled
+        } catch (_: Exception) {
+            if (generation == owner) _state.value = SourceSyncArchiveExportState.Failed(WRITE_FAILED)
         }
     }
 
-    /** 用户在保存器上点了取消：丢弃产物回 Idle（不写盘、不留字节）。 */
+    /** Discard an unclaimed picker result; an already-started write may have partial output. */
     fun saveCancelled() {
-        val current = _state.value
-        if (current is SourceSyncArchiveExportState.Ready || current is SourceSyncArchiveExportState.Saving) {
-            _state.value = SourceSyncArchiveExportState.Idle
-        }
+        if (_state.value is SourceSyncArchiveExportState.Ready || _state.value is SourceSyncArchiveExportState.Saving) dismiss()
     }
 
-    /** 收起卡片 / 换页 / 页面销毁：丢弃一切暂存。 */
+    /** Invalidates all pending work. This does not roll back bytes already written by a provider. */
     fun dismiss() {
+        generation++
         _state.value = SourceSyncArchiveExportState.Idle
     }
 
@@ -199,5 +203,7 @@ class SourceSyncArchiveExportController(
 
         /** 写盘异常。 */
         const val WRITE_FAILED: String = "archive-export-write-failed"
+
+        const val PREPARE_FAILED: String = "archive-export-prepare-failed"
     }
 }

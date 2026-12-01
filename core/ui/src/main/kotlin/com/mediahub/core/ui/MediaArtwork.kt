@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
@@ -18,10 +19,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 
@@ -83,7 +85,7 @@ fun ThumbImageWithProgress(
     progress: Float,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.aspectRatio(THUMB_ASPECT)) {
+    Box(modifier = modifier.aspectRatio(THUMB_ASPECT).clip(MaterialTheme.shapes.small)) {
         MediaArtwork(
             url = url,
             contentDescription = contentDescription,
@@ -94,9 +96,11 @@ fun ThumbImageWithProgress(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp)
                 .height(4.dp)
-                .background(Color.Black.copy(alpha = 0.35f)),
-            trackColor = Color.White.copy(alpha = 0.3f),
+                .clip(RoundedCornerShape(2.dp)),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = Color.Black.copy(alpha = 0.5f),
         )
     }
 }
@@ -106,12 +110,19 @@ private fun MediaArtwork(
     url: String?,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 8.dp,
+    shape: Shape = MaterialTheme.shapes.small,
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(cornerRadius))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                        MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                ),
+            ),
     ) {
         if (url == null) {
             PlaceholderIcon()
