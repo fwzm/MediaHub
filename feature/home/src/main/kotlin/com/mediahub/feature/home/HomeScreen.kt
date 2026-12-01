@@ -238,12 +238,15 @@ fun HomeContent(
                 item(contentType = "continueHeader") {
                     MediaHubSectionHeader(
                         title = "继续观看",
-                        subtitle = selectedSource?.let { "当前首页：${it.label} · ${homeStyleLabel(continueStyle)}" }
-                            ?: "从上次离开的地方继续 · ${homeStyleLabel(continueStyle)}",
+                        subtitle = selectedSource?.let { "当前首页：${it.label}" }
+                            ?: "从上次离开的地方继续",
                         modifier = Modifier.padding(top = MediaHubSpacing.m),
                         action = {
                             IconButton(onClick = { onCycleSectionStyle(HomeSectionIds.CONTINUE_WATCHING) }) {
-                                Icon(Icons.Default.List, contentDescription = "切换继续观看卡片样式")
+                                Icon(
+                                    Icons.Default.List,
+                                    contentDescription = "切换继续观看卡片样式，当前${homeStyleLabel(continueStyle)}",
+                                )
                             }
                             if (selectedSource != null) {
                                 if (isTemporaryHome) {
@@ -328,13 +331,14 @@ fun HomeContent(
             item(contentType = "serverHeader") {
                 MediaHubSectionHeader(
                     title = "媒体源",
-                    subtitle = "${
-                        if (servers.isEmpty()) "连接你的媒体世界" else "${servers.size} 个媒体源"
-                    } · ${homeStyleLabel(serverStyle)}",
+                    subtitle = if (servers.isEmpty()) "连接你的媒体世界" else "${servers.size} 个媒体源",
                     modifier = Modifier.padding(top = if (showContinueWatching) MediaHubSpacing.xl else MediaHubSpacing.l),
                     action = {
                         IconButton(onClick = { onCycleSectionStyle(HomeSectionIds.SERVERS) }) {
-                            Icon(Icons.Default.List, contentDescription = "切换媒体源卡片样式")
+                            Icon(
+                                Icons.Default.List,
+                                contentDescription = "切换媒体源卡片样式，当前${homeStyleLabel(serverStyle)}",
+                            )
                         }
                     },
                 )

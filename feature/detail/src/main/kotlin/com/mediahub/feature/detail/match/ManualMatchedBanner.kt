@@ -16,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,9 +64,10 @@ class ManualMatchBadgeViewModel @Inject constructor(
 fun ManualMatchedBanner(
     onOpenTarget: (targetId: String, targetTitle: String) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: ManualMatchBadgeViewModel = hiltViewModel(),
+    viewModel: ManualMatchBadgeViewModel? = null,
 ) {
-    val record = viewModel.match.collectAsStateWithLifecycle().value ?: return
+    val badgeViewModel = viewModel ?: return
+    val record = badgeViewModel.match.collectAsStateWithLifecycle().value ?: return
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
         shape = RoundedCornerShape(14.dp),
@@ -92,7 +92,7 @@ fun ManualMatchedBanner(
                 )
             }
             TextButton(onClick = { onOpenTarget(record.targetId, record.title) }) { Text("打开") }
-            TextButton(onClick = viewModel::clearMatch) { Text("取消匹配") }
+            TextButton(onClick = badgeViewModel::clearMatch) { Text("取消匹配") }
         }
     }
 }

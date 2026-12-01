@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -65,6 +66,7 @@ import com.mediahub.core.ui.BackdropImage
 import com.mediahub.core.ui.MediaHubStatus
 import com.mediahub.core.ui.PosterImage
 import com.mediahub.core.ui.ThumbImage
+import com.mediahub.feature.detail.match.ManualMatchBadgeViewModel
 import com.mediahub.feature.detail.match.ManualMatchedBanner
 import com.mediahub.feature.detail.source.shouldShowSourceSelector
 import com.mediahub.feature.detail.source.sourceRows
@@ -75,6 +77,7 @@ import com.mediahub.model.MediaItem
 import com.mediahub.model.MediaType
 import com.mediahub.model.PlaybackLaunchSnapshot
 import com.mediahub.model.PlaybackProgress
+import dagger.hilt.internal.GeneratedComponentManager
 import kotlin.math.roundToInt
 
 /**
@@ -350,9 +353,17 @@ fun DetailBody(
     val posterWidth = detailPosterWidthDp(LocalConfiguration.current.screenWidthDp)
     Column(modifier = modifier.verticalScroll(rememberScrollState())) {
         // 收尾项 1：手动匹配结果跨重启回显；打开即替换到匹配到的条目。
+        // 仪器测试/预览等宿主可能没有 Hilt 组件，此时不解析 ViewModel，条幅自然不显示。
+        val manualMatchHostAvailable =
+            LocalContext.current.applicationContext is GeneratedComponentManager<*>
         ManualMatchedBanner(
             onOpenTarget = { targetId, targetTitle ->
                 onSwitchSource?.invoke(item.serverId, targetId, targetTitle)
+            },
+            viewModel = if (manualMatchHostAvailable) {
+                hiltViewModel<ManualMatchBadgeViewModel>()
+            } else {
+                null
             },
         )
         Box(modifier = Modifier.fillMaxWidth()) {
