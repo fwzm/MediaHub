@@ -79,11 +79,14 @@ import com.mediahub.model.resolveBadgePackName
 fun SettingsRoute(
     onBack: () -> Unit,
     onOpenBackup: () -> Unit = {},
+    onOpenStats: () -> Unit = {},
+    onOpenTraktCalendar: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
     visualPreviewRunningOverride: Boolean? = null,
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val diagnosticsState by viewModel.diagnosticsState.collectAsStateWithLifecycle()
+    val historyClearState by viewModel.historyClearState.collectAsStateWithLifecycle()
     var showVisualEffectsSettings by remember { mutableStateOf(false) }
     var showSourceSyncImport by remember { mutableStateOf(false) }
     var showPairing by remember { mutableStateOf(false) }
@@ -119,7 +122,12 @@ fun SettingsRoute(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) },
+                title = {
+                    Text(
+                        stringResource(R.string.settings_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.settings_back))
@@ -187,6 +195,69 @@ fun SettingsRoute(
                 )
             }
 
+            // 条目 122：观影统计开关。关闭后停止记录并隐藏统计入口；已有记录保留。
+            SettingsSection(title = stringResource(R.string.settings_watch_stats)) {
+                SettingSwitch(
+                    label = stringResource(R.string.settings_watch_stats_enabled),
+                    checked = prefs.watchStatsEnabled,
+                    onCheckedChange = { enabled ->
+                        viewModel.update { it.copy(watchStatsEnabled = enabled) }
+                    },
+                )
+                if (prefs.watchStatsEnabled) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onOpenStats,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("stats.entry"),
+                    ) {
+                        Text(stringResource(R.string.settings_watch_stats_entry))
+                    }
+                }
+            }
+
+            // 条目 146：Trakt 追更日历入口（未配置凭据时页面内给出明确提示）。
+            SettingsSection(title = stringResource(R.string.settings_trakt)) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onOpenTraktCalendar,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("trakt.calendar"),
+                ) {
+                    Text(stringResource(R.string.settings_trakt_calendar))
+                }
+            }
+
+            // 条目 63：清空本地播放记录（"继续观看"与续播位置的唯一落点）。
+            // 幂等：空表也能点，结果显示真实清除条数；失败只提示，不把异常抛到界面。
+            SettingsSection(title = "播放记录") {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { viewModel.clearPlaybackHistory() },
+                    enabled = historyClearState !is PlaybackHistoryClearState.Clearing,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("history.clear"),
+                ) {
+                    Text("清除播放记录")
+                }
+                when (val clearState = historyClearState) {
+                    is PlaybackHistoryClearState.Cleared -> Text(
+                        text = "已清除 ${clearState.count} 条播放记录",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("history.clear.result"),
+                    )
+
+                    is PlaybackHistoryClearState.Failed -> Text(
+                        text = "清除失败，请重试",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("history.clear.result"),
+                    )
+
+                    PlaybackHistoryClearState.Idle, PlaybackHistoryClearState.Clearing -> Unit
+                }
+            }
+
             SettingsSection(title = stringResource(R.string.settings_playback)) {
             // 播放内核（U3-A）：默认 AUTO（Media3 快速路径，失败自动切 mpv 兼容内核）
             Text(stringResource(R.string.settings_playback_engine), style = MaterialTheme.typography.bodyLarge)
@@ -240,6 +311,11 @@ fun SettingsRoute(
                 label = stringResource(R.string.settings_auto_play_next_episode),
                 checked = prefs.autoPlayNextEpisode,
                 onCheckedChange = { viewModel.update { p -> p.copy(autoPlayNextEpisode = it) } },
+            )
+            SettingSwitch(
+                label = stringResource(R.string.settings_precise_resume_seek),
+                checked = prefs.preciseResumeSeek,
+                onCheckedChange = { viewModel.update { p -> p.copy(preciseResumeSeek = it) } },
             )
             SettingSwitch(
                 label = stringResource(R.string.settings_show_media_info),
@@ -360,6 +436,17 @@ fun SettingsRoute(
                     },
                 )
             }
+
+            SettingSwitch(
+                label = stringResource(R.string.settings_gesture_double_tap_sides_overlay),
+                checked = prefs.gestures.doubleTapSidesToggleOverlay,
+                onCheckedChange = { viewModel.update { p -> p.copy(gestures = p.gestures.copy(doubleTapSidesToggleOverlay = it)) } },
+            )
+            Text(
+                stringResource(R.string.settings_gesture_double_tap_sides_overlay_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             SettingSwitch(
                 label = stringResource(R.string.settings_gesture_long_press_speed),
@@ -501,15 +588,8 @@ private fun SettingsSection(
     title: String,
     content: @Composable () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
+    com.mediahub.core.ui.MediaHubCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             com.mediahub.core.ui.MediaHubSectionHeader(title = title)
@@ -720,14 +800,8 @@ private fun AboutSection() {
 
     com.mediahub.core.ui.MediaHubSectionHeader(title = stringResource(R.string.settings_about))
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+    com.mediahub.core.ui.MediaHubCard(modifier = Modifier.fillMaxWidth()) {
+        Column {
             Text(
                 stringResource(R.string.settings_product_name),
                 style = MaterialTheme.typography.titleMedium,

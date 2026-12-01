@@ -72,13 +72,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mediahub.core.ui.MediaHubAccentLine
 import com.mediahub.core.ui.MediaHubCard
 import com.mediahub.core.ui.MediaHubLabel
 import com.mediahub.core.ui.MediaHubStatus
 import com.mediahub.core.ui.MediaLogo
 import com.mediahub.core.ui.PosterImage
 import com.mediahub.core.ui.ThumbImage
+import com.mediahub.core.ui.theme.MediaHubSpacing
+import com.mediahub.provider.api.ProviderErrorText
 import com.mediahub.model.MediaFilter
 import com.mediahub.model.MediaFilterField
 import com.mediahub.model.MediaItem
@@ -170,18 +171,15 @@ fun LibraryContent(
         topBar = {
             TopAppBar(
                 title = {
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(
-                            text = when (val s = state) {
-                                is LibraryUiState.Content -> s.libraryName
-                                else -> fallbackName.ifBlank { "媒体库" }
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        MediaHubAccentLine()
-                    }
+                    Text(
+                        text = when (val s = state) {
+                            is LibraryUiState.Content -> s.libraryName
+                            else -> fallbackName.ifBlank { "媒体库" }
+                        },
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -275,7 +273,7 @@ fun LibraryContent(
                             .fillMaxSize()
                             .padding(padding)
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = MediaHubSpacing.l, vertical = MediaHubSpacing.m),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         TagFolderBar(libraries = ordered)
@@ -295,7 +293,13 @@ fun LibraryContent(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     MediaHubStatus(
                         title = "媒体库暂时无法载入",
-                        message = s.message,
+                        // 审计条目 83：按结构化错误码给出准确文案（403≠密码错误）；
+                        // 本地目录授权失败保留其专属文案。
+                        message = if (s.reauthorizeDirectory || s.errorCode == null) {
+                            s.message
+                        } else {
+                            ProviderErrorText.fromCode(s.errorCode, s.httpStatus)
+                        },
                         icon = Icons.Default.Refresh,
                         retryLabel = "重试",
                         onRetry = onRefresh,
@@ -319,28 +323,30 @@ fun LibraryContent(
                         )
                     }
                 } else {
-                    val gridState = rememberLazyGridState()
-                    val currentContent by rememberUpdatedState(s)
-                    LaunchedEffect(Unit) {
-                        snapshotFlow {
-                            val c = currentContent
-                            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@snapshotFlow false
-                            val totalItems = gridState.layoutInfo.totalItemsCount
-                            lastVisible >= totalItems - 3 && c.hasMore && !c.isLoadingMore && c.loadMoreError == null
-                        }.distinctUntilChanged().collect { shouldLoad ->
-                            if (shouldLoad) onLoadMore()
+                    BoxWithConstraints(
+                        modifier = Modifier.fillMaxSize().padding(padding),
+                    ) {
+                        val columns = LibraryGridPolicy.columnsForWidth(maxWidth.value.toInt())
+                        val gridState = rememberLazyGridState()
+                        val currentContent by rememberUpdatedState(s)
+                        LaunchedEffect(Unit) {
+                            snapshotFlow {
+                                val c = currentContent
+                                val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@snapshotFlow false
+                                val totalItems = gridState.layoutInfo.totalItemsCount
+                                lastVisible >= totalItems - 3 && c.hasMore && !c.isLoadingMore && c.loadMoreError == null
+                            }.distinctUntilChanged().collect { shouldLoad ->
+                                if (shouldLoad) onLoadMore()
+                            }
                         }
-                    }
 
-                    BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(padding)) {
-                        val columns = libraryGridColumns(maxWidth.value, viewMode)
                         LazyVerticalGrid(
                             state = gridState,
                             columns = GridCells.Fixed(columns),
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(horizontal = MediaHubSpacing.l, vertical = MediaHubSpacing.m),
+                            horizontalArrangement = Arrangement.spacedBy(MediaHubSpacing.m),
+                            verticalArrangement = Arrangement.spacedBy(MediaHubSpacing.m),
                         ) {
                             if (s.canGoUp) {
                                 item(span = { GridItemSpan(columns) }) {
@@ -585,7 +591,7 @@ private fun LibraryRow(library: MediaLibrary, onClick: () -> Unit, modifier: Mod
     MediaHubCard(
         modifier = modifier.fillMaxWidth(),
         onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 20.dp),
+        contentPadding = PaddingValues(horizontal = MediaHubSpacing.l, vertical = MediaHubSpacing.l),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
