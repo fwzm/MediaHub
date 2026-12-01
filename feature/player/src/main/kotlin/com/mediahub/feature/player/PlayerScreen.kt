@@ -113,6 +113,7 @@ import com.mediahub.feature.player.gesture.PlayerInsetPolicy
 import com.mediahub.feature.player.gesture.PlayerLevelKind
 import com.mediahub.feature.player.pip.PictureInPictureController
 import com.mediahub.feature.player.pip.PictureInPicturePolicy
+import com.mediahub.feature.player.pip.PictureInPictureSession
 import com.mediahub.feature.player.pip.PictureInPictureSessionEntryPoint
 import com.mediahub.feature.player.pip.PipCommand
 import com.mediahub.core.ui.effects.PlayerVisualOverlay
@@ -186,10 +187,15 @@ fun PlayerRoute(
     // 画中画（条目 30 / 31 / 113 / 123）：播放页只写入进程内会话，
     // 真正的进入与窗口动作由 MainActivity 与 PiP 广播接收器消费。
     val pipSession = remember(context) {
-        EntryPointAccessors.fromApplication(
-            context.applicationContext,
-            PictureInPictureSessionEntryPoint::class.java,
-        ).pictureInPictureSession()
+        val application = context.applicationContext
+        // 仪器测试等宿主没有安装 Hilt 组件（Application 不是 GeneratedComponent）；
+        // 此时退化为页面私有的空会话，PiP 仅在该宿主内不可用，播放本身不受影响。
+        runCatching {
+            EntryPointAccessors.fromApplication(
+                application,
+                PictureInPictureSessionEntryPoint::class.java,
+            ).pictureInPictureSession()
+        }.getOrElse { PictureInPictureSession() }
     }
     val pipSupported = remember(context) {
         PictureInPicturePolicy.isSupported(
