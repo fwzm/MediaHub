@@ -108,7 +108,7 @@ class RestoreSnapshotStore private constructor(
 internal object RestoreImageCodec {
     fun encode(images: RestoreImages): ByteArray = ByteArrayOutputStream().use { bytes ->
         DataOutputStream(bytes).use { out ->
-            out.writeInt(3)
+            out.writeInt(4)
             out.snapshot(images.before); out.snapshot(images.after)
             out.preferences(images.beforePreferences); out.preferences(images.afterPreferences)
             out.text(images.record?.let(BackupDtos::encodePlanRecord))
@@ -117,7 +117,7 @@ internal object RestoreImageCodec {
     }
     fun decode(bytes: ByteArray): RestoreImages = DataInputStream(ByteArrayInputStream(bytes)).use { input ->
         val version = input.readInt()
-        require(version in 1..3) { "保护快照版本无效" }
+        require(version in 1..4) { "保护快照版本无效" }
         RestoreImages(input.snapshot(version), input.snapshot(version), input.preferences(version), input.preferences(version),
             input.text()?.let(BackupDtos::decodePlanRecord)).also {
             require(input.available() == 0) { "保护快照尾部无效" }
@@ -190,6 +190,7 @@ internal object RestoreImageCodec {
             writeBoolean(g.scrubEnabled); writeBoolean(g.doubleTapSeekBackwardEnabled); writeInt(g.doubleTapSeekBackwardSeconds)
             writeBoolean(g.doubleTapSeekForwardEnabled); writeInt(g.doubleTapSeekForwardSeconds); writeBoolean(g.longPressSpeedEnabled)
             writeFloat(g.longPressSpeedMin); writeFloat(g.longPressSpeedMax); writeBoolean(g.longPressDirectionalEnabled); writeFloat(g.longPressDefaultSpeed)
+            writeBoolean(g.doubleTapSidesToggleOverlay)
         }
         p.playerVisualEffects.let { v ->
             writeBoolean(v.enabled); text(v.preset.name); writeFloat(v.intensity)
@@ -211,7 +212,11 @@ internal object RestoreImageCodec {
         val autoLandscape = readBoolean()
         val immersiveBars = readBoolean()
         val subtitleStyle = SubtitleStyle(readInt(), readInt(), readInt(), readInt(), readFloat(), readFloat(), readBoolean())
-        val gestures = PlayerGestures(readBoolean(), readBoolean(), readInt(), readBoolean(), readInt(), readBoolean(), readFloat(), readFloat(), readBoolean(), readFloat())
+        val gestures = PlayerGestures(
+            readBoolean(), readBoolean(), readInt(), readBoolean(), readInt(), readBoolean(),
+            readFloat(), readFloat(), readBoolean(), readFloat(),
+            doubleTapSidesToggleOverlay = if (version >= 3) readBoolean() else false,
+        )
         val visualEffects = if (version >= 2) PlayerVisualEffectsPreferences(
             readBoolean(), PlayerVisualPreset.valueOf(required()), readFloat(), readBoolean(), readBoolean(),
             VisualPerformanceMode.valueOf(required()),
@@ -224,7 +229,9 @@ internal object RestoreImageCodec {
             enableHardwareDecoding = hardwareDecoding,
             preferDirectPlay = preferDirectPlay,
             autoPlayNextEpisode = autoPlayNextEpisode,
-            autoPictureInPicture = if (version >= 3) readBoolean() else true,
+            // preciseResumeSeek 不进入快照格式（跨端契约未扩展），恢复时保持默认 false。
+            preciseResumeSeek = false,
+            autoPictureInPicture = if (version >= 4) readBoolean() else true,
             maxBitrateBps = maxBitrate,
             showPlayerInfoOverlay = showInfo,
             autoLandscape = autoLandscape,

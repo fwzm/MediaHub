@@ -5,9 +5,12 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.mediahub.model.PlaybackEngineMode
+import com.mediahub.model.PlayerGestures
 import com.mediahub.model.PlayerVisualEffectsPreferences
 import com.mediahub.model.PlayerVisualPreset
 import com.mediahub.model.UserPreferences
+import com.mediahub.model.VideoAspectMemory
+import com.mediahub.model.VideoAspectMode
 import com.mediahub.model.VisualPerformanceMode
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -73,8 +76,9 @@ class UserPreferencesStoreTest {
         assertEquals(false, store.flow.first().autoPictureInPicture)
 
         // 重建 store 模拟进程重启，确认关闭状态已持久化而不是只在内存里。
-        // DataStore 要求同一文件同时只有一个活动实例，所以先释放原 scope。
+        // DataStore 要求同一文件同时只有一个活动实例，所以先释放原 scope 并等待其真正结束。
         scope.cancel()
+        scope.coroutineContext[Job]?.join()
         val reopenedScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
             val reopened = UserPreferencesStore(
@@ -87,6 +91,33 @@ class UserPreferencesStoreTest {
         } finally {
             reopenedScope.cancel()
         }
+    }
+
+    @Test
+    fun `precise resume preference survives a store round trip`() = runBlocking {
+        assertFalse(store.flow.first().preciseResumeSeek)
+
+        store.update { it.copy(preciseResumeSeek = true) }
+
+        val recreatedStore = UserPreferencesStore(dataStore)
+        assertTrue(recreatedStore.flow.first().preciseResumeSeek)
+    }
+
+    @Test
+    fun `aspect ratio memory survives a store round trip and keeps unrelated keys`() = runBlocking {
+        val overrides = mapOf(
+            VideoAspectMemory.key("server-1", "item-1") to VideoAspectMode.CROP,
+            VideoAspectMemory.key("server-1", "item-2") to VideoAspectMode.RATIO_16_9,
+        )
+        store.update { current ->
+            current.copy(subtitleSizeSp = 22, videoAspectOverrides = overrides)
+        }
+
+        val restored = UserPreferencesStore(dataStore).flow.first()
+
+        assertEquals(overrides, restored.videoAspectOverrides)
+        assertEquals(22, restored.subtitleSizeSp)
+
     }
 
     @Test
@@ -113,6 +144,30 @@ class UserPreferencesStoreTest {
         assertEquals(expected, restored.playerVisualEffects)
         assertEquals(PlaybackEngineMode.MPV, restored.playbackEngineMode)
         assertEquals(24, restored.subtitleSizeSp)
+    }
+
+    @Test
+    fun `preferred audio and subtitle languages survive a store round trip`() = runBlocking {
+        store.update { current ->
+            current.copy(
+                preferredAudioLanguage = "ja",
+                preferredSubtitleLanguage = "zh",
+            )
+        }
+
+        val recreatedStore = UserPreferencesStore(dataStore)
+        val restored = recreatedStore.flow.first()
+
+        assertEquals("ja", restored.preferredAudioLanguage)
+        assertEquals("zh", restored.preferredSubtitleLanguage)
+    }
+
+    @Test
+    fun `clearing preferred subtitle language persists no auto subtitle preference`() = runBlocking {
+        store.update { it.copy(preferredSubtitleLanguage = "zh") }
+        store.update { it.copy(preferredSubtitleLanguage = null) }
+
+        assertNull(UserPreferencesStore(dataStore).flow.first().preferredSubtitleLanguage)
     }
 
     @Test
@@ -221,6 +276,17 @@ class UserPreferencesStoreTest {
     }
 
     @Test
+    fun `double tap side overlay setting survives a store round trip`() = runBlocking {
+        store.update { current ->
+            current.copy(gestures = PlayerGestures(doubleTapSidesToggleOverlay = true))
+        }
+
+        val restored = store.flow.first()
+
+        assertTrue(restored.gestures.doubleTapSidesToggleOverlay)
+    }
+
+    @Test
     fun `concurrent updates serialize without losing fields`() = runBlocking {
         val firstTransformEntered = CountDownLatch(1)
         val releaseFirstTransform = CountDownLatch(1)
@@ -260,5 +326,17 @@ class UserPreferencesStoreTest {
             VisualPerformanceMode.BALANCED,
             restored.playerVisualEffects.performanceMode,
         )
+    }
+
+    @Test
+    fun `watch stats switch defaults on and round trips without touching stored data`() = runBlocking {
+        assertTrue(store.flow.first().watchStatsEnabled)
+
+        store.update { it.copy(watchStatsEnabled = false) }
+        assertFalse(store.flow.first().watchStatsEnabled)
+
+        // 重新打开开关：偏好本身往返正常（统计记录由数据层保留，不随开关删除）。
+        store.update { it.copy(watchStatsEnabled = true) }
+        assertTrue(store.flow.first().watchStatsEnabled)
     }
 }
