@@ -106,11 +106,16 @@ class DetailViewModelTest {
         id: String, type: MediaType, seasonNumber: Int? = null,
         episodeNumber: Int? = null, runtimeMs: Long? = null,
         playedPercentage: Double? = null, playCount: Int = 0,
+        playbackPositionMs: Long = 0L,
     ): MediaItem = MediaItem(
         serverId = "srv", id = id, type = type, title = id,
         seasonNumber = seasonNumber, episodeNumber = episodeNumber,
         runtimeMs = runtimeMs,
-        userData = UserData(playedPercentage = playedPercentage, playCount = playCount),
+        userData = UserData(
+            playedPercentage = playedPercentage,
+            playCount = playCount,
+            playbackPositionMs = playbackPositionMs,
+        ),
     )
 
     /** 条目 72：内存版进度仓储，只实现详情页需要的读契约。 */
@@ -573,6 +578,55 @@ class DetailViewModelTest {
     }
 
     @Test
+    fun defaultSeasonMarksCurrentEpisode() = runTest(testDispatcher) {
+        val seriesItem = makeItem("series-current-default", MediaType.SERIES)
+        val detail = MediaDetail(item = seriesItem)
+        val seasons = listOf(
+            makeItem("s1", MediaType.SEASON, seasonNumber = 1),
+            makeItem("s2", MediaType.SEASON, seasonNumber = 2),
+        )
+        val libraryItems = mapOf(
+            "series-current-default" to seasons,
+            "s1" to listOf(
+                makeItem("e1", MediaType.EPISODE, seasonNumber = 1, episodeNumber = 1, playedPercentage = 42.0),
+                makeItem("e2", MediaType.EPISODE, seasonNumber = 1, episodeNumber = 2, playedPercentage = 100.0),
+            ),
+            "s2" to listOf(
+                makeItem("e3", MediaType.EPISODE, seasonNumber = 2, episodeNumber = 1, playedPercentage = 50.0),
+            ),
+        )
+        val vm = createViewModel(detail, libraryItems = libraryItems)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals("s1", vm.seriesState.value.selectedSeasonId)
+        assertEquals("e1", vm.seriesState.value.currentEpisodeId)
+    }
+
+    @Test
+    fun selectsSeasonContainingInProgressEpisode() = runTest(testDispatcher) {
+        val seriesItem = makeItem("series-resume", MediaType.SERIES)
+        val detail = MediaDetail(item = seriesItem)
+        val seasons = listOf(
+            makeItem("s1", MediaType.SEASON, seasonNumber = 1),
+            makeItem("s2", MediaType.SEASON, seasonNumber = 2),
+        )
+        val libraryItems = mapOf(
+            "series-resume" to seasons,
+            "s1" to listOf(
+                makeItem("e1", MediaType.EPISODE, seasonNumber = 1, episodeNumber = 1, playedPercentage = 100.0),
+            ),
+            "s2" to listOf(
+                makeItem("e3", MediaType.EPISODE, seasonNumber = 2, episodeNumber = 1, playedPercentage = 72.0),
+                makeItem("e4", MediaType.EPISODE, seasonNumber = 2, episodeNumber = 2, playedPercentage = 10.0),
+            ),
+        )
+        val vm = createViewModel(detail, libraryItems = libraryItems)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals("s2", vm.seriesState.value.selectedSeasonId)
+        assertEquals("e3", vm.seriesState.value.currentEpisodeId)
+        assertEquals(2, vm.seriesState.value.episodes.size)
+    }
+
+    @Test
     fun libraryUnavailableState() = runTest(testDispatcher) {
         val seriesItem = makeItem("series-no-lib", MediaType.SERIES)
         val detail = MediaDetail(item = seriesItem)
@@ -701,5 +755,30 @@ class DetailViewModelTest {
 
         vm.selectVersion("v2")
         assertNull(vm.launchSnapshot(episode).versionId)
+    }
+
+    @Test
+    fun `resume scan stops after the season cap on very long series`() = runTest(testDispatcher) {
+        val seriesItem = makeItem("series-long", MediaType.SERIES)
+        val seasons = (1..35).map { makeItem("s$it", MediaType.SEASON, seasonNumber = it) }
+        val requested = mutableListOf<String>()
+        val library = object : MediaLibraryProvider {
+            override suspend fun getLibraries() = emptyList<MediaLibrary>()
+            override suspend fun getItems(libraryId: String, page: PageRequest): PagedResult<MediaItem> {
+                requested += libraryId
+                val items = if (libraryId == "series-long") seasons else emptyList<MediaItem>()
+                return PagedResult(items = items, totalCount = items.size, hasMore = false, nextOffset = null)
+            }
+            override suspend fun getSeasons(seriesId: String) = error("legacy")
+            override suspend fun getEpisodes(seasonId: String) = error("legacy")
+        }
+
+        val vm = createViewModel(MediaDetail(item = seriesItem), libraryProvider = library)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        // 默认季 1 次 + 其余季最多 30 次；35 季里最后一季不应被请求，避免 N+1 风暴。
+        val seasonCalls = requested.filter { it != "series-long" }
+        assertEquals(31, seasonCalls.size)
+        assertFalse(seasonCalls.contains("s35"))
     }
 }
