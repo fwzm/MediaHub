@@ -29,12 +29,13 @@
     {
       "file": "windows-tests.trx",
       "suite": "MediaHub.Tests",
-      "expected": 1959,
+      "expected": 2262,
       "classes": {
         "MediaHub.Tests.ArchiveAndroidInteropTests": 8,
         "MediaHub.Tests.ArchiveEdgeContractTests": 11,
         "MediaHub.Tests.ArchiveEncryptionTests": 41,
         "MediaHub.Tests.ArchiveNearLimitTests": 5,
+        "MediaHub.Tests.ArtworkDiskCacheTests": 10,
         "MediaHub.Tests.BackupAndroidExportArtifactTests": 7,
         "MediaHub.Tests.BackupCliTests": 19,
         "MediaHub.Tests.BackupContainerTests": 23,
@@ -48,25 +49,31 @@
         "MediaHub.Tests.BackupUploadTests": 21,
         "MediaHub.Tests.BackupWindowsCliArtifactTests": 7,
         "MediaHub.Tests.BaselineContractTests": 18,
+        "MediaHub.Tests.CertificateTrustTests": 18,
         "MediaHub.Tests.ContinueWatchingMockFidelityTests": 6,
         "MediaHub.Tests.ContinueWatchingWireTests": 5,
         "MediaHub.Tests.CredentialDisclosureTests": 5,
         "MediaHub.Tests.CredentialVaultTests": 33,
         "MediaHub.Tests.DiagnosticsReportTests": 16,
         "MediaHub.Tests.DpapiSecretProtectorTests": 9,
+        "MediaHub.Tests.EpisodeAdjacencySweepTests": 6,
         "MediaHub.Tests.EpisodeAutoAdvanceTests": 11,
+        "MediaHub.Tests.EpisodePreviousTests": 6,
         "MediaHub.Tests.EpisodeRouteFidelityTests": 5,
         "MediaHub.Tests.FavoriteCapabilityTests": 2,
         "MediaHub.Tests.FavoriteMappingTests": 4,
         "MediaHub.Tests.FavoriteMockFidelityTests": 4,
         "MediaHub.Tests.FavoriteWireProtocolTests": 7,
         "MediaHub.Tests.FileLocalSourceStoreTests": 21,
+        "MediaHub.Tests.HlsTargetPolicyTests": 22,
+        "MediaHub.Tests.HttpSourceProviderTests": 14,
         "MediaHub.Tests.LocalProviderTests": 19,
         "MediaHub.Tests.LogFileSinkTests": 9,
         "MediaHub.Tests.LoggingDisclosureTests": 6,
         "MediaHub.Tests.LoopbackBridgeSecurityTests": 15,
+        "MediaHub.Tests.LoopbackHlsBridgeTests": 5,
         "MediaHub.Tests.MediaBrowserDialectTests": 8,
-        "MediaHub.Tests.MediaBrowserMapperTests": 20,
+        "MediaHub.Tests.MediaBrowserMapperTests": 25,
         "MediaHub.Tests.MediaBrowserTokenPlacementTests": 6,
         "MediaHub.Tests.MediaPathInputTests": 29,
         "MediaHub.Tests.MediaStreamBoundaryTests": 9,
@@ -74,9 +81,14 @@
         "MediaHub.Tests.MhBackupProviderWritebackTests": 6,
         "MediaHub.Tests.MhBackupWritebackTests": 9,
         "MediaHub.Tests.MhBackupWriteOutlookTests": 9,
-        "MediaHub.Tests.MockServerIntegrationTests": 23,
+        "MediaHub.Tests.MockServerIntegrationTests": 34,
+        "MediaHub.Tests.MpvColorPipelineTests": 13,
         "MediaHub.Tests.MpvHeaderFormattingTests": 6,
+        "MediaHub.Tests.MpvPlaybackErrorTests": 10,
+        "MediaHub.Tests.MpvPlaylistAndCacheTests": 2,
+        "MediaHub.Tests.MpvSubtitleStyleTests": 2,
         "MediaHub.Tests.NetworkPolicyTests": 6,
+        "MediaHub.Tests.OneDriveSourceTests": 27,
         "MediaHub.Tests.OriginScopedCredentialHandlerTests": 28,
         "MediaHub.Tests.PairedDeviceContractTests": 14,
         "MediaHub.Tests.PairedDeviceListViewTests": 17,
@@ -90,19 +102,25 @@
         "MediaHub.Tests.PairingTransportTests": 17,
         "MediaHub.Tests.PlaybackContractTests": 5,
         "MediaHub.Tests.PlaybackInfoShapeTests": 3,
+        "MediaHub.Tests.PlaybackProgressReportingTests": 10,
         "MediaHub.Tests.PlaybackQueueTests": 14,
+        "MediaHub.Tests.PlaybackResumePolicyTests": 6,
         "MediaHub.Tests.PlaybackSessionPolicyTests": 35,
-        "MediaHub.Tests.PlaylistStoreTests": 19,
+        "MediaHub.Tests.PlaybackSourceSelectionTests": 24,
+        "MediaHub.Tests.PlayerCacheStoreTests": 4,
+        "MediaHub.Tests.PlayerShortcutCatalogTests": 10,
+        "MediaHub.Tests.PlaylistStoreTests": 21,
         "MediaHub.Tests.ProviderCapabilityTests": 6,
         "MediaHub.Tests.ProviderPlaybackWriteTests": 6,
         "MediaHub.Tests.RedactionTests": 17,
-        "MediaHub.Tests.RedirectCredentialTests": 8,
+        "MediaHub.Tests.RedirectCredentialTests": 15,
         "MediaHub.Tests.ResumeFloorClientViewTests": 8,
         "MediaHub.Tests.ResumeFloorMockFidelityTests": 23,
         "MediaHub.Tests.SecretEnvelopeContractTests": 15,
         "MediaHub.Tests.ServerUrlNormalizerSecurityTests": 13,
-        "MediaHub.Tests.ServerUrlNormalizerTests": 46,
+        "MediaHub.Tests.ServerUrlNormalizerTests": 49,
         "MediaHub.Tests.SessionRestoreProtocolTests": 4,
+        "MediaHub.Tests.SmbSourceTests": 42,
         "MediaHub.Tests.SourceSyncAppMappingTests": 15,
         "MediaHub.Tests.SourceSyncApprovalGateTests": 29,
         "MediaHub.Tests.SourceSyncBaselineCodecTests": 18,
@@ -142,8 +160,11 @@
         "MediaHub.Tests.SyncTransferPresenterTests": 35,
         "MediaHub.Tests.SyncTransferReceiptPresenterTests": 20,
         "MediaHub.Tests.SyncTransferRoundtripReceiptTests": 4,
+        "MediaHub.Tests.UpdateChainTests": 22,
+        "MediaHub.Tests.UpdateSignatureTests": 10,
         "MediaHub.Tests.UrlRedactorTests": 4,
-        "MediaHub.Tests.VaultFailClosedTests": 7
+        "MediaHub.Tests.VaultFailClosedTests": 7,
+        "MediaHub.Tests.WindowGeometryTests": 12
       },
       "methods": {
         "MediaHub.Tests.ArchiveAndroidInteropTests": {
@@ -213,6 +234,18 @@
           "TheReaderRefusesAnOversizedCiphertextBeforeDecryption": 1,
           "TheRecipeReproducesTheWindowsPayloadByteForByte": 1,
           "TheWriterAcceptsExactlyTheCeilingAndRefusesOneByteMore": 1
+        },
+        "MediaHub.Tests.ArtworkDiskCacheTests": {
+          "An_entry_larger_than_the_whole_cap_is_not_kept": 1,
+          "An_entry_older_than_the_ttl_is_not_returned_and_is_deleted": 1,
+          "Clear_removes_orphan_temp_files": 1,
+          "Clear_resets_the_tracked_size_to_zero": 1,
+          "Contains_treats_an_expired_entry_as_absent": 1,
+          "Reading_an_expired_entry_releases_its_bytes": 1,
+          "Rewriting_a_key_does_not_inflate_the_tracked_size": 1,
+          "Trim_removes_orphan_temp_files": 1,
+          "Writing_then_reading_returns_the_same_bytes": 1,
+          "Writing_when_over_the_cap_evicts_the_oldest_entry": 1
         },
         "MediaHub.Tests.BackupAndroidExportArtifactTests": {
           "The_android_export_round_trips_with_its_manifest_intact": 1,
@@ -431,6 +464,17 @@
           "MergerCasesMatchTheWindowsContract": 1,
           "PlannerCasesMatchTheWindowsContract": 1
         },
+        "MediaHub.Tests.CertificateTrustTests": {
+          "A_per_server_exemption_cannot_be_combined_with_a_pin": 1,
+          "A_platform_trusted_certificate_is_accepted_without_reading_the_pin": 1,
+          "A_policy_with_a_malformed_pin_is_refused_before_a_handler_is_built": 1,
+          "An_explicitly_exempted_source_connects_without_a_pin": 1,
+          "An_unpinned_source_cannot_connect_and_a_pinned_one_can": 1,
+          "Fingerprints_are_normalised_to_upper_hex": 4,
+          "Invalid_fingerprints_are_rejected": 7,
+          "Only_the_pinned_certificate_is_accepted_when_the_chain_is_untrusted": 1,
+          "The_inspector_reports_the_certificate_without_sending_a_request": 1
+        },
         "MediaHub.Tests.ContinueWatchingMockFidelityTests": {
           "A_non_recursive_query_with_no_parent_answers_with_the_library_folders": 2,
           "Browsing_one_library_still_returns_that_library_only": 1,
@@ -511,6 +555,11 @@
           "Unprotect_RefusesAnEmptyScheme": 1,
           "Unprotect_RefusesATamperedPayload": 1
         },
+        "MediaHub.Tests.EpisodeAdjacencySweepTests": {
+          "A_season_opener_and_the_previous_finale_are_neighbours_in_both_directions": 2,
+          "Every_pair_agrees_between_the_two_buttons": 2,
+          "Previous_and_next_describe_the_same_chain_across_seasons": 2
+        },
         "MediaHub.Tests.EpisodeAutoAdvanceTests": {
           "A_movie_has_no_series_season_or_episode_number": 1,
           "An_episode_looked_up_by_id_keeps_its_series_season_and_episode_number": 1,
@@ -522,6 +571,14 @@
           "The_episode_after_a_season_finale_is_the_first_episode_of_the_next_season": 2,
           "The_next_episode_inside_a_season_is_the_one_after_the_current_episode": 1,
           "The_series_finale_has_no_successor": 1
+        },
+        "MediaHub.Tests.EpisodePreviousTests": {
+          "An_episode_that_is_not_in_the_series_has_no_predecessor": 1,
+          "Forward_and_backward_agree_about_the_same_pair": 1,
+          "Response_order_does_not_decide_which_episode_comes_previous": 1,
+          "The_episode_before_a_season_opener_is_the_last_episode_of_the_previous_season": 1,
+          "The_first_episode_of_a_series_has_no_predecessor": 1,
+          "The_previous_episode_inside_a_season_is_the_one_before_the_current_episode": 1
         },
         "MediaHub.Tests.EpisodeRouteFidelityTests": {
           "An_unknown_series_answers_an_empty_page_rather_than_404": 1,
@@ -570,6 +627,28 @@
           "Save_WithTheSameServerIdReplacesInsteadOfAppending": 1,
           "Save_WritesToDiskAndSurvivesANewStoreInstance": 1,
           "Store_ReportsItsOwnPaths": 1
+        },
+        "MediaHub.Tests.HlsTargetPolicyTests": {
+          "LoopbackPrivateAndLocalNamesAreRefused": 14,
+          "NonHttpSchemesAreRefused": 3,
+          "SameOriginAndPublicHostsAreRelayed": 4,
+          "TheOriginHostItselfStaysAllowedEvenWhenItIsPrivate": 1
+        },
+        "MediaHub.Tests.HttpSourceProviderTests": {
+          "A_bom_crlf_and_a_missing_header_are_tolerated": 1,
+          "A_list_address_browses_to_its_entries": 1,
+          "A_list_that_cannot_be_fetched_becomes_a_connection_error": 1,
+          "A_media_address_browses_to_itself": 1,
+          "A_non_http_item_is_refused_at_play_time": 1,
+          "A_relative_entry_resolves_against_the_list_address": 1,
+          "A_subfolder_is_not_invented": 1,
+          "An_empty_list_is_reported_instead_of_showing_an_empty_folder": 1,
+          "An_hls_manifest_is_recognised_as_not_a_list": 1,
+          "An_hls_playlist_is_one_playable_item_whose_id_is_the_playlist": 1,
+          "Entries_without_an_http_address_are_dropped": 1,
+          "Playback_is_direct_and_keeps_the_address_and_duration": 1,
+          "Progress_is_local_only_so_nothing_is_reported_and_resume_is_unknown": 1,
+          "Titles_and_durations_are_read_from_the_header_and_extinf_lines": 1
         },
         "MediaHub.Tests.LocalProviderTests": {
           "Folders_are_listed_before_files_and_non_media_is_excluded": 1,
@@ -621,6 +700,13 @@
           "Recorded_errors_never_contain_the_session_token": 1,
           "The_relay_forwards_the_upstream_status_and_does_not_invent_success": 1
         },
+        "MediaHub.Tests.LoopbackHlsBridgeTests": {
+          "A_cross_origin_segment_keeps_its_own_query_but_gets_no_session_credentials": 1,
+          "A_playlist_naming_a_url_outside_http_is_left_alone": 1,
+          "An_EXT_X_KEY_uri_is_rewritten_with_its_query_hidden": 1,
+          "An_unknown_hls_id_is_404_and_never_reaches_the_upstream": 1,
+          "Master_child_and_segment_are_rewritten_and_every_level_is_fetchable": 1
+        },
         "MediaHub.Tests.MediaBrowserDialectTests": {
           "Emby_does_not_double_an_already_present_emby_suffix": 1,
           "Emby_honours_a_reverse_proxy_sub_path": 1,
@@ -632,13 +718,18 @@
           "Query_values_are_url_encoded": 1
         },
         "MediaHub.Tests.MediaBrowserMapperTests": {
+          "An_item_without_media_sources_has_no_versions": 1,
           "Bluray_iso_items_are_skipped": 5,
+          "Every_media_source_becomes_a_labelled_version": 1,
           "Iso_detection_falls_back_to_the_item_id": 1,
           "Item_fields_map_onto_the_domain_model": 1,
+          "Item_level_streams_fill_badges_when_the_answer_has_no_media_sources": 1,
           "Missing_fields_stay_null_rather_than_being_invented": 1,
           "Playback_position_zero_is_not_confused_with_absent": 1,
           "Server_type_names_map_to_unified_types": 9,
+          "Source_quality_prefers_the_source_fields_and_falls_back_to_its_video_stream": 1,
           "Streams_are_classified_into_video_audio_and_subtitle": 1,
+          "Technical_badges_come_from_the_first_media_source": 1,
           "Total_record_count_is_read_from_the_envelope": 1
         },
         "MediaHub.Tests.MediaBrowserTokenPlacementTests": {
@@ -716,13 +807,16 @@
           "TypesWithoutAWriteApiAreNamedInsteadOfSilentlyDropped": 1
         },
         "MediaHub.Tests.MockServerIntegrationTests": {
+          "Bitmap_subtitle_is_rejected_instead_of_offered_as_text": 1,
           "Cross_origin_redirect_strips_the_token_before_the_target_sees_it": 1,
           "Emby_authenticates_under_the_emby_root_and_lists_the_two_libraries": 1,
+          "Emby_sidecar_subtitle_is_downloaded_through_the_authenticated_stack": 1,
           "GetItemsAsync_paginates_and_reports_the_unpaged_total": 1,
           "Image_route_serves_png_bytes": 1,
           "Injected_failure_answers_once_and_then_the_server_recovers": 1,
           "Injected_failure_can_carry_a_retry_after_header": 1,
           "Invalid_token_surfaces_as_AuthExpired": 1,
+          "Item_detail_asks_for_media_sources_and_streams": 2,
           "Jellyfin_authenticates_from_the_server_root_with_the_token_in_the_authorization_header": 1,
           "Probe_reports_the_identity_from_the_public_endpoint": 1,
           "Progress_reports_reach_the_session_endpoints_with_the_play_session_id": 1,
@@ -734,11 +828,23 @@
           "Same_origin_redirect_forwards_the_token_to_the_followed_request": 1,
           "Search_sends_the_term_and_returns_only_matching_items": 1,
           "SetDelay_delays_the_response": 1,
+          "Start_is_sent_to_the_server_before_the_first_progress_report": 1,
           "Stopped_server_surfaces_as_a_network_error": 1,
           "Suffix_range_returns_the_last_bytes": 1,
+          "Text_subtitle_codecs_resolve_to_a_renderable_format": 5,
+          "Unknown_subtitle_codec_is_not_resolved": 1,
           "Unsatisfiable_range_returns_416": 1,
           "Wrong_dialect_root_is_not_silently_served": 1,
           "Wrong_password_surfaces_as_AuthFailed": 1
+        },
+        "MediaHub.Tests.MpvColorPipelineTests": {
+          "Default_options_keep_the_validated_engine_behaviour": 1,
+          "Dolby_vision_is_recognised_from_the_engine_colour_matrix": 1,
+          "Dolby_vision_metadata_is_still_hdr": 1,
+          "Each_mode_maps_to_one_engine_value": 3,
+          "Stored_aliases_from_hand_edited_settings_still_map_to_a_mode": 1,
+          "Stored_value_round_trips": 3,
+          "Unknown_stored_values_fall_back_to_the_default": 3
         },
         "MediaHub.Tests.MpvHeaderFormattingTests": {
           "A_single_header_is_formatted_as_name_colon_value": 1,
@@ -748,6 +854,22 @@
           "Multiple_headers_are_comma_separated": 1,
           "No_headers_produces_an_empty_field_list": 1
         },
+        "MediaHub.Tests.MpvPlaybackErrorTests": {
+          "A_decoder_failure_points_at_the_hardware_decoding_setting": 1,
+          "A_failed_video_output_explains_the_gpu_requirement": 1,
+          "A_failure_with_no_log_does_not_pretend_to_know_the_cause": 1,
+          "An_unrecognised_failure_still_keeps_the_engine_reason": 1,
+          "Common_stream_failures_are_named": 5,
+          "Dolby_vision_is_named_when_the_source_is_known_to_be_dv": 1
+        },
+        "MediaHub.Tests.MpvPlaylistAndCacheTests": {
+          "An_appended_entry_is_prefetched_and_playlist_next_switches_to_it": 1,
+          "Cache_options_reach_the_engine_and_land_in_the_configured_directory": 1
+        },
+        "MediaHub.Tests.MpvSubtitleStyleTests": {
+          "Every_subtitle_style_value_reaches_libmpv": 1,
+          "Out_of_range_style_values_are_clamped_before_they_reach_libmpv": 1
+        },
         "MediaHub.Tests.NetworkPolicyTests": {
           "Auto_redirect_is_disabled_so_every_hop_can_be_inspected": 1,
           "Direct_mode_disables_proxy_resolution": 1,
@@ -755,6 +877,31 @@
           "Explicit_mode_rejects_a_relative_proxy_url": 1,
           "Explicit_mode_requires_a_proxy_url": 1,
           "Policy_describes_itself_for_the_diagnostics_panel": 1
+        },
+        "MediaHub.Tests.OneDriveSourceTests": {
+          "A_401_is_refreshed_once_and_the_rotated_refresh_token_is_reported": 1,
+          "A_429_is_retried_after_the_service_retry_after_instead_of_failing_at_once": 1,
+          "A_callback_that_is_not_a_plain_loopback_address_is_refused": 3,
+          "A_client_id_that_is_not_a_guid_names_the_field_to_fix": 1,
+          "A_deleted_file_fails_before_the_engine_opens_rather_than_as_a_load_error": 1,
+          "A_missing_folder_is_reported_as_deleted": 1,
+          "A_permission_failure_is_reported_as_no_access": 1,
+          "A_registered_public_client_is_configured": 1,
+          "A_revoked_grant_is_reported_as_expired_rather_than_offline": 1,
+          "A_token_pair_never_prints_its_secrets": 1,
+          "A_token_response_omitting_the_refresh_token_keeps_the_previous_one": 1,
+          "An_empty_client_id_is_reported_as_not_configured": 1,
+          "An_unanswered_browser_wait_times_out_with_a_retry_hint": 1,
+          "An_unreachable_service_is_reported_as_a_network_problem": 1,
+          "Browsing_lists_folders_first_and_keeps_only_video_files": 1,
+          "Cancelling_in_the_browser_is_reported_as_cancelled_not_as_a_failure": 1,
+          "Persistent_throttling_ends_in_a_readable_rate_limited_message": 1,
+          "Playback_hands_the_relay_a_content_url_and_keeps_the_token_out_of_it": 1,
+          "Range_and_the_signed_redirect_work_through_the_relay_without_leaking_the_bearer": 1,
+          "The_authorize_url_carries_no_secret_and_asks_for_a_code_with_s256": 1,
+          "The_challenge_is_the_sha256_of_the_verifier_and_both_are_base64url": 1,
+          "The_loopback_callback_is_exchanged_with_pkce_and_a_matching_state": 1,
+          "Token_errors_become_readable_sentences_without_the_service_description": 3
         },
         "MediaHub.Tests.OriginScopedCredentialHandlerTests": {
           "A_cross_origin_hop_drops_every_identity_header": 6,
@@ -971,6 +1118,15 @@
           "PlaybackInfo_carries_the_session_id_at_the_root": 2,
           "The_mock_does_not_put_the_session_id_inside_the_media_source": 1
         },
+        "MediaHub.Tests.PlaybackProgressReportingTests": {
+          "A_pause_or_seek_force_gets_through_the_report_throttle": 1,
+          "A_seek_beyond_the_threshold_forces": 3,
+          "An_explicit_flush_forces_even_on_the_first_tick": 1,
+          "An_unchanged_pause_state_does_not_force": 1,
+          "Pause_and_resume_force_an_immediate_report": 2,
+          "Start_is_awaited_before_the_first_progress_report": 1,
+          "The_first_tick_does_not_invent_a_pause_or_seek_force": 1
+        },
         "MediaHub.Tests.PlaybackQueueTests": {
           "Append_keeps_the_selection_order_and_does_not_move_the_current_entry": 1,
           "Appending_a_file_that_is_already_queued_reports_a_duplicate_and_adds_nothing": 1,
@@ -986,6 +1142,14 @@
           "Revision_only_changes_when_the_queue_actually_changes": 1,
           "Select_resolves_an_entry_reached_through_another_route": 1,
           "Server_entries_are_identified_by_server_and_item_not_by_title": 1
+        },
+        "MediaHub.Tests.PlaybackResumePolicyTests": {
+          "A_position_beyond_the_runtime_is_finished_rather_than_clamped_into_a_resume": 1,
+          "A_title_stopped_in_the_middle_resumes_where_it_stopped": 1,
+          "A_title_watched_to_the_end_is_finished_and_resumes_from_zero": 1,
+          "An_unknown_runtime_never_marks_a_title_finished": 1,
+          "Nothing_watched_has_nothing_to_resume": 1,
+          "The_finished_threshold_is_inclusive": 1
         },
         "MediaHub.Tests.PlaybackSessionPolicyTests": {
           "A_finished_session_is_terminal_and_cannot_be_revived": 1,
@@ -1004,6 +1168,35 @@
           "Starting_a_new_session_invalidates_the_previous_one": 1,
           "Staying_in_the_same_stage_is_not_a_transition_failure": 1
         },
+        "MediaHub.Tests.PlaybackSourceSelectionTests": {
+          "A_direct_stream_only_version_is_used_and_reported_as_stream": 1,
+          "A_forced_transcode_ignores_a_direct_playable_source": 2,
+          "A_forced_transcode_the_server_refuses_fails_instead_of_playing_direct": 1,
+          "A_transcode_only_first_version_is_skipped_for_a_playable_one": 2,
+          "A_transcode_only_title_falls_back_to_the_server_hls_url": 1,
+          "A_transcode_only_title_without_an_hls_url_still_fails_with_a_readable_reason": 1,
+          "A_transcode_refusal_separates_a_disabled_policy_from_a_failed_start": 2,
+          "An_explicit_transcode_only_version_without_hls_fails_naming_the_version": 1,
+          "An_explicit_version_is_played_instead_of_the_first_playable_one": 2,
+          "An_explicit_version_that_is_transcode_only_uses_that_versions_own_hls_url": 2,
+          "An_unknown_version_id_fails_instead_of_playing_another_version": 1,
+          "Highest_quality_preference_picks_the_largest_playable_version": 2,
+          "Lowest_quality_preference_never_moves_playback_onto_a_transcode": 2,
+          "Lowest_quality_preference_picks_the_smallest_playable_version": 2,
+          "Quality_preference_never_moves_playback_onto_a_transcode": 2
+        },
+        "MediaHub.Tests.PlayerCacheStoreTests": {
+          "Clear_deletes_files_and_reports_the_bytes_removed": 1,
+          "EnforceCapacity_leaves_a_directory_that_already_fits_untouched": 1,
+          "EnforceCapacity_removes_the_oldest_files_until_the_budget_fits": 1,
+          "Usage_sums_every_file_and_is_zero_for_a_missing_directory": 1
+        },
+        "MediaHub.Tests.PlayerShortcutCatalogTests": {
+          "Documented_bindings_cover_the_behaviour_the_page_implements": 7,
+          "Every_entry_has_keys_an_action_and_a_known_group": 1,
+          "Keys_are_unique_within_a_group": 1,
+          "The_help_sheet_advertises_the_key_that_opens_it": 1
+        },
         "MediaHub.Tests.PlaylistStoreTests": {
           "AddItemIgnoresDuplicatesAndLeavesTheDocumentUntouched": 1,
           "AddItemReportsUnknownPlaylists": 1,
@@ -1021,6 +1214,8 @@
           "RenameChangesTheNameAndUpdatesTheTimestamp": 1,
           "RenameRejectsBlankNamesWithoutTouchingThePlaylist": 1,
           "ReopeningTheStoreReadsBackWhatWasWritten": 1,
+          "ReorderItemsPersistsACompleteNewOrder": 1,
+          "ReorderItemsRejectsAnythingThatIsNotAPermutation": 1,
           "SaveFailureSurfacesAsIOExceptionAndKeepsThePreviousDocument": 1,
           "SavingLeavesNoTemporaryFilesBehind": 1,
           "UnknownDocumentVersionIsQuarantinedInsteadOfGuessedAt": 1
@@ -1053,6 +1248,7 @@
           "Url_user_info_is_masked": 1
         },
         "MediaHub.Tests.RedirectCredentialTests": {
+          "A_plain_http_to_https_upgrade_keeps_credentials_in_scope": 7,
           "Cross_origin_redirect_strips_every_identity_header": 1,
           "Downgrade_detection": 3,
           "Redirect_chain_is_bounded": 1,
@@ -1106,6 +1302,8 @@
         },
         "MediaHub.Tests.ServerUrlNormalizerTests": {
           "A_refusal_never_repeats_the_input": 1,
+          "An_http_source_keeps_its_query_string": 1,
+          "An_http_source_still_refuses_fragments_and_embedded_credentials": 2,
           "An_ipv6_literal_is_accepted_and_its_port_is_detected": 1,
           "Api_root_composes_the_way_the_dialect_layer_builds_request_urls": 1,
           "Emby_addresses_normalise": 16,
@@ -1119,6 +1317,26 @@
           "Session_restore_asks_the_server_for_the_current_user": 1,
           "Session_restore_never_asks_for_the_user_id_as_an_item_id": 1,
           "The_mock_rejects_an_unknown_item_like_a_real_server_does": 1
+        },
+        "MediaHub.Tests.SmbSourceTests": {
+          "A_file_that_is_not_there_is_not_found_rather_than_a_network_error": 1,
+          "A_folder_inside_a_readable_share_is_a_permission_not_a_missing_password": 1,
+          "A_folder_that_is_not_there_reports_not_found_with_the_path": 1,
+          "A_missing_share_names_the_target_the_user_typed": 4,
+          "A_rejected_logon_names_the_credential_and_never_the_secret": 5,
+          "A_share_lists_folders_and_video_files_in_the_local_shape": 1,
+          "A_subfolder_survives_parsing_and_becomes_the_browse_root": 1,
+          "Access_denied_means_different_things_with_and_without_a_supplied_account": 1,
+          "An_address_without_a_share_is_refused_when_the_handle_is_built": 1,
+          "An_empty_share_is_an_empty_listing_rather_than_a_failure": 1,
+          "An_unmapped_code_is_reported_with_the_number_instead_of_inventing_a_cause": 1,
+          "An_unusable_address_is_rejected_with_a_sentence_that_says_what_to_fix": 9,
+          "Network_and_conflict_codes_stay_distinguishable": 7,
+          "Playback_resolves_to_a_file_uri_so_the_engine_uses_the_local_chain": 1,
+          "Progress_is_local_only_so_nothing_is_reported_and_resume_is_unknown": 1,
+          "The_factory_offers_browse_playback_and_progress_for_a_share": 1,
+          "The_same_share_typed_four_ways_is_one_address": 4,
+          "The_win32_code_is_read_through_the_inner_chain": 1
         },
         "MediaHub.Tests.SourceSyncAppMappingTests": {
           "EnsureSourceIds_SurvivesRestartThroughStoredIdentity": 1,
@@ -1232,7 +1450,7 @@
           "WindowsSourceTypeMap_AndroidOnlyValues_AreKnownButNotSupported": 6,
           "WindowsSourceTypeMap_MapsSixSharedValuesBothWays": 1,
           "WindowsSourceTypeMap_PreservesUnknownWireValues": 1,
-          "WindowsSourceTypeMap_SixOfSevenEnumValuesAreMappable": 1
+          "WindowsSourceTypeMap_SixOfNineEnumValuesAreMappable": 1
         },
         "MediaHub.Tests.SourceSyncDeliveryConfirmTests": {
           "A_peer_that_keeps_sending_instead_of_closing_is_unconfirmed": 1,
@@ -1999,6 +2217,26 @@
           "A_roundtrip_without_a_receipt_budget_reports_no_receipt": 1,
           "The_receipt_helper_recognises_exactly_its_own_four_codes": 1
         },
+        "MediaHub.Tests.UpdateChainTests": {
+          "DownloadRejectsHashMismatchAndLeavesNoPartFile": 1,
+          "HttpManifestIsReadFromTheStaticDirectory": 1,
+          "IsNewerComparesNumerically": 6,
+          "LocalDownloadIsVerifiedAndReused": 1,
+          "ManifestParsesThePublishedShape": 1,
+          "ManifestRejectsBadDigest": 1,
+          "ManifestRejectsUnsafeOrMalformedFields": 4,
+          "NormalizePadsMissingComponents": 4,
+          "SourceRejectsUnsupportedInput": 2,
+          "SourceSupportsLocalDirectoryAndHttp": 1
+        },
+        "MediaHub.Tests.UpdateSignatureTests": {
+          "ALocalDirectoryDoesNotRequireASignature": 1,
+          "AnUnsignedApplicationIsRefused": 1,
+          "APackageWithoutTheApplicationIsRefused": 1,
+          "HttpsRequiresAPublisherSignature": 2,
+          "LoopbackMirrorsStayAccepted": 3,
+          "PlainHttpToARemoteHostIsRefused": 2
+        },
         "MediaHub.Tests.UrlRedactorTests": {
           "Credential_query_values_are_masked_but_the_url_stays_readable": 1,
           "Default_port_is_omitted_and_explicit_ports_kept": 1,
@@ -2013,6 +2251,20 @@
           "An_empty_vault_reports_absence_without_a_credential_or_a_detail": 1,
           "Replacing_the_salt_fails_closed_and_is_not_regenerated": 1,
           "Vault_and_salt_files_hold_no_plaintext_secret": 1
+        },
+        "MediaHub.Tests.WindowGeometryTests": {
+          "A_rectangle_below_the_minimum_size_is_grown_back_to_a_usable_one": 1,
+          "A_rectangle_from_a_removed_display_is_brought_onto_the_remaining_one": 1,
+          "A_rectangle_larger_than_the_current_display_is_shrunk_into_it": 1,
+          "A_rectangle_off_the_bottom_right_is_pulled_in_on_both_axes": 1,
+          "A_rectangle_off_the_left_of_a_secondary_display_is_pulled_in": 1,
+          "A_work_area_smaller_than_the_minimum_clamps_the_size_down_rather_than_up": 1,
+          "The_default_covers_about_half_the_work_area_and_is_centred": 1,
+          "The_default_fits_a_work_area_smaller_than_the_minimum_window": 1,
+          "The_default_leaves_a_visible_margin_on_every_side": 1,
+          "The_default_never_exceeds_a_small_work_area": 1,
+          "The_default_respects_a_work_area_that_does_not_start_at_zero": 1,
+          "The_default_scales_with_high_dpi_physical_work_areas": 1
         }
       },
       "data": {
@@ -2043,6 +2295,21 @@
           "(localUpdated: 2000)",
           "(localUpdated: 3000)"
         ],
+        "MediaHub.Tests.CertificateTrustTests.Fingerprints_are_normalised_to_upper_hex": [
+          "(input: \" 01 23 45 67 89 AB CD EF 01 23 45 67 89 AB CD EF 0\"\u00b7\u00b7\u00b7)",
+          "(input: \"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF01\"\u00b7\u00b7\u00b7)",
+          "(input: \"0123456789abcdef0123456789abcdef0123456789abcdef01\"\u00b7\u00b7\u00b7)",
+          "(input: \"01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01\"\u00b7\u00b7\u00b7)"
+        ],
+        "MediaHub.Tests.CertificateTrustTests.Invalid_fingerprints_are_rejected": [
+          "(input: \"   \")",
+          "(input: \"\")",
+          "(input: \"0123\")",
+          "(input: \"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF01\"\u00b7\u00b7\u00b7)",
+          "(input: \"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF01\"\u00b7\u00b7\u00b7)",
+          "(input: \"ZZ23456789ABCDEF0123456789ABCDEF0123456789ABCDEF01\"\u00b7\u00b7\u00b7)",
+          "(input: null)"
+        ],
         "MediaHub.Tests.ContinueWatchingMockFidelityTests.A_non_recursive_query_with_no_parent_answers_with_the_library_folders": [
           "(type: Emby)",
           "(type: Jellyfin)"
@@ -2060,6 +2327,18 @@
           "(content: \"{\\\"version\\\":0,\\\"entries\\\":[]}\")",
           "(content: \"{\\\"version\\\":1,\\\"entries\\\":null}\")",
           "(content: \"{\\\"version\\\":1}\")"
+        ],
+        "MediaHub.Tests.EpisodeAdjacencySweepTests.A_season_opener_and_the_previous_finale_are_neighbours_in_both_directions": [
+          "(type: Emby)",
+          "(type: Jellyfin)"
+        ],
+        "MediaHub.Tests.EpisodeAdjacencySweepTests.Every_pair_agrees_between_the_two_buttons": [
+          "(type: Emby)",
+          "(type: Jellyfin)"
+        ],
+        "MediaHub.Tests.EpisodeAdjacencySweepTests.Previous_and_next_describe_the_same_chain_across_seasons": [
+          "(type: Emby)",
+          "(type: Jellyfin)"
         ],
         "MediaHub.Tests.EpisodeAutoAdvanceTests.The_episode_after_a_season_finale_is_the_first_episode_of_the_next_season": [
           "(type: Emby)",
@@ -2086,6 +2365,33 @@
         "MediaHub.Tests.FileLocalSourceStoreTests.Save_BlankServerIdIsRejected": [
           "(serverId: \"   \")",
           "(serverId: \"\")"
+        ],
+        "MediaHub.Tests.HlsTargetPolicyTests.LoopbackPrivateAndLocalNamesAreRefused": [
+          "(child: \"http://10.0.0.5/router\")",
+          "(child: \"http://100.64.0.1/nat\")",
+          "(child: \"http://127.0.0.1:8096/admin\")",
+          "(child: \"http://169.254.169.254/latest/meta-data/\")",
+          "(child: \"http://172.16.4.2/status\")",
+          "(child: \"http://192.168.1.1/setup.cgi\")",
+          "(child: \"http://[::1]:8096/admin\")",
+          "(child: \"http://[fd00::1]/lan\")",
+          "(child: \"http://[fe80::1]/lan\")",
+          "(child: \"http://files/\")",
+          "(child: \"http://intranet/admin\")",
+          "(child: \"http://localhost:8096/admin\")",
+          "(child: \"http://nas.local/\")",
+          "(child: \"http://router.lan/admin\")"
+        ],
+        "MediaHub.Tests.HlsTargetPolicyTests.NonHttpSchemesAreRefused": [
+          "(child: \"file:///C:/Windows/win.ini\")",
+          "(child: \"ftp://media.example.com/stream.ts\")",
+          "(child: \"skd://key-id-1\")"
+        ],
+        "MediaHub.Tests.HlsTargetPolicyTests.SameOriginAndPublicHostsAreRelayed": [
+          "(child: \"https://203.0.113.10/hls/segment1.ts\")",
+          "(child: \"https://cdn.example.net/hls/segment1.ts\")",
+          "(child: \"https://media.example.com/hls/480/index.m3u8\")",
+          "(child: \"https://media.example.com:8443/hls/480/index.m3u8\")"
         ],
         "MediaHub.Tests.LocalProviderTests.Language_suffix_parsing": [
           "(fileNameWithoutExtension: \"alpha\", stem: \"alpha\", expected: null)",
@@ -2155,6 +2461,49 @@
           "(name: \"a.mp4\", expected: True)",
           "(name: \"a.mp4.exe\", expected: False)",
           "(name: \"a.txt\", expected: False)"
+        ],
+        "MediaHub.Tests.MockServerIntegrationTests.Item_detail_asks_for_media_sources_and_streams": [
+          "(type: Emby)",
+          "(type: Jellyfin)"
+        ],
+        "MediaHub.Tests.MockServerIntegrationTests.Text_subtitle_codecs_resolve_to_a_renderable_format": [
+          "(codec: \"ASS\", format: \"ass\", extension: \"ass\")",
+          "(codec: \"mov_text\", format: \"srt\", extension: \"srt\")",
+          "(codec: \"ssa\", format: \"ass\", extension: \"ass\")",
+          "(codec: \"subrip\", format: \"srt\", extension: \"srt\")",
+          "(codec: \"webvtt\", format: \"vtt\", extension: \"vtt\")"
+        ],
+        "MediaHub.Tests.MpvColorPipelineTests.Each_mode_maps_to_one_engine_value": [
+          "(mode: ComputePeak, expected: \"yes\")",
+          "(mode: FollowSource, expected: \"auto\")",
+          "(mode: SourceMetadata, expected: \"no\")"
+        ],
+        "MediaHub.Tests.MpvColorPipelineTests.Stored_value_round_trips": [
+          "(mode: ComputePeak)",
+          "(mode: FollowSource)",
+          "(mode: SourceMetadata)"
+        ],
+        "MediaHub.Tests.MpvColorPipelineTests.Unknown_stored_values_fall_back_to_the_default": [
+          "(stored: \"\")",
+          "(stored: \"nonsense\")",
+          "(stored: null)"
+        ],
+        "MediaHub.Tests.MpvPlaybackErrorTests.Common_stream_failures_are_named": [
+          "(logLine: \"Connection timed out\", expected: \"\u7f51\u7edc\")",
+          "(logLine: \"HTTP error 401 Unauthorized\", expected: \"\u767b\u5f55\")",
+          "(logLine: \"HTTP error 403 Forbidden\", expected: \"\u767b\u5f55\")",
+          "(logLine: \"HTTP error 404 Not Found\", expected: \"\u4e0d\u5b58\u5728\")",
+          "(logLine: \"SSL: certificate verify failed\", expected: \"\u8bc1\u4e66\")"
+        ],
+        "MediaHub.Tests.OneDriveSourceTests.A_callback_that_is_not_a_plain_loopback_address_is_refused": [
+          "(redirect: \"http://example.com/callback\")",
+          "(redirect: \"http://localhost:53682/?code=1\")",
+          "(redirect: \"https://localhost:53682/\")"
+        ],
+        "MediaHub.Tests.OneDriveSourceTests.Token_errors_become_readable_sentences_without_the_service_description": [
+          "(body: \"{\\\"error\\\":\\\"consent_required\\\"}\", expected: \"\u5c1a\u672a\u540c\u610f\")",
+          "(body: \"{\\\"error\\\":\\\"invalid_client\\\"}\", expected: \"\u5ba2\u6237\u7aef ID\")",
+          "(body: \"{\\\"error\\\":\\\"invalid_grant\\\",\\\"error_description\\\"\"\u00b7\u00b7\u00b7, expected: \"\u6388\u6743\u5df2\u5931\u6548\")"
         ],
         "MediaHub.Tests.OriginScopedCredentialHandlerTests.A_cross_origin_hop_drops_every_identity_header": [
           "(target: \"http://127.0.0.1:5000:5001/b\")",
@@ -2263,6 +2612,15 @@
           "(type: Emby)",
           "(type: Jellyfin)"
         ],
+        "MediaHub.Tests.PlaybackProgressReportingTests.A_seek_beyond_the_threshold_forces": [
+          "(position: 100, lastPosition: 40, expected: True)",
+          "(position: 40, lastPosition: 100, expected: True)",
+          "(position: 70, lastPosition: 40, expected: False)"
+        ],
+        "MediaHub.Tests.PlaybackProgressReportingTests.Pause_and_resume_force_an_immediate_report": [
+          "(pausedBefore: False, pausedNow: True)",
+          "(pausedBefore: True, pausedNow: False)"
+        ],
         "MediaHub.Tests.PlaybackSessionPolicyTests.Illegal_transitions_are_refused": [
           "(from: Ended, to: Paused)",
           "(from: Ended, to: Playing)",
@@ -2292,6 +2650,51 @@
           "(code: Parse, expected: False)",
           "(code: RateLimited, expected: True)"
         ],
+        "MediaHub.Tests.PlaybackSourceSelectionTests.A_forced_transcode_ignores_a_direct_playable_source": [
+          "(type: Emby)",
+          "(type: Jellyfin)"
+        ],
+        "MediaHub.Tests.PlaybackSourceSelectionTests.A_transcode_only_first_version_is_skipped_for_a_playable_one": [
+          "(type: Emby)",
+          "(type: Jellyfin)"
+        ],
+        "MediaHub.Tests.PlaybackSourceSelectionTests.A_transcode_refusal_separates_a_disabled_policy_from_a_failed_start": [
+          "(transcodingAllowed: False)",
+          "(transcodingAllowed: True)"
+        ],
+        "MediaHub.Tests.PlaybackSourceSelectionTests.An_explicit_version_is_played_instead_of_the_first_playable_one": [
+          "(type: Emby)",
+          "(type: Jellyfin)"
+        ],
+        "MediaHub.Tests.PlaybackSourceSelectionTests.An_explicit_version_that_is_transcode_only_uses_that_versions_own_hls_url": [
+          "(type: Emby)",
+          "(type: Jellyfin)"
+        ],
+        "MediaHub.Tests.PlaybackSourceSelectionTests.Highest_quality_preference_picks_the_largest_playable_version": [
+          "(type: Emby)",
+          "(type: Jellyfin)"
+        ],
+        "MediaHub.Tests.PlaybackSourceSelectionTests.Lowest_quality_preference_never_moves_playback_onto_a_transcode": [
+          "(type: Emby)",
+          "(type: Jellyfin)"
+        ],
+        "MediaHub.Tests.PlaybackSourceSelectionTests.Lowest_quality_preference_picks_the_smallest_playable_version": [
+          "(type: Emby)",
+          "(type: Jellyfin)"
+        ],
+        "MediaHub.Tests.PlaybackSourceSelectionTests.Quality_preference_never_moves_playback_onto_a_transcode": [
+          "(type: Emby)",
+          "(type: Jellyfin)"
+        ],
+        "MediaHub.Tests.PlayerShortcutCatalogTests.Documented_bindings_cover_the_behaviour_the_page_implements": [
+          "(action: \"\u5168\u5c4f\u5207\u6362\")",
+          "(action: \"\u540e\u9000 / \u524d\u8fdb 5 \u79d2\")",
+          "(action: \"\u5728\u5267\u96c6\u961f\u5217\u4e2d\u5207\u6362\uff08\u5e95\u680f\u6309\u94ae\uff09\")",
+          "(action: \"\u6307\u9488\u5728\u5de6\u534a\u5c4f\u8c03\u4eae\u5ea6\uff0c\u53f3\u534a\u5c4f\u8c03\u97f3\u91cf\")",
+          "(action: \"\u64ad\u653e / \u6682\u505c\")",
+          "(action: \"\u8c03\u8282\u4eae\u5ea6\")",
+          "(action: \"\u8c03\u8282\u97f3\u91cf\")"
+        ],
         "MediaHub.Tests.RedactionTests.Credential_query_values_are_masked": [
           "(input: \"https://media.example.com/Items?api_key=SECRET123\", secret: \"SECRET123\")",
           "(input: \"https://media.example.com/Videos/1/stream?static=t\"\u00b7\u00b7\u00b7, secret: \"PSID999\")",
@@ -2305,6 +2708,15 @@
           "(input: \"Proxy-Authorization: Basic dXNlcjpwYXNz\", secret: \"dXNlcjpwYXNz\")",
           "(input: \"X-Emby-Token: 9f8e7d6c5b4a\", secret: \"9f8e7d6c5b4a\")",
           "(input: \"X-MediaBrowser-Token: deadbeefcafe\", secret: \"deadbeefcafe\")"
+        ],
+        "MediaHub.Tests.RedirectCredentialTests.A_plain_http_to_https_upgrade_keeps_credentials_in_scope": [
+          "(from: \"http://127.0.0.1:5000/b\", to: \"https://127.0.0.1:5000/b\", expected: False)",
+          "(from: \"http://A.EXAMPLE.com/x\", to: \"https://a.example.com/x\", expected: True)",
+          "(from: \"http://a.example.com/emby/x\", to: \"https://a.example.com/emby/x\", expected: True)",
+          "(from: \"http://a.example.com/x\", to: \"https://b.example.com/x\", expected: False)",
+          "(from: \"http://a.example.com:8080/x\", to: \"https://a.example.com:8443/x\", expected: False)",
+          "(from: \"https://a.example.com/x\", to: \"http://a.example.com/x\", expected: False)",
+          "(from: \"https://a.example.com/x\", to: \"https://a.example.com:8443/x\", expected: False)"
         ],
         "MediaHub.Tests.RedirectCredentialTests.Downgrade_detection": [
           "(from: \"http://a.example.com/x\", to: \"https://a.example.com/y\", expected: False)",
@@ -2388,6 +2800,10 @@
           "(input: \"http://127.0.0.1:8096/?api_key=SECRET-VALUE\", echo: \"SECRET-VALUE\", expected: \"\u67e5\u8be2\u53c2\u6570\")",
           "(input: \"http://127.0.0.1:8096/emby#access_token=SECRET-VAL\"\u00b7\u00b7\u00b7, echo: \"SECRET-VALUE\", expected: \"\u7247\u6bb5\")"
         ],
+        "MediaHub.Tests.ServerUrlNormalizerTests.An_http_source_still_refuses_fragments_and_embedded_credentials": [
+          "(input: \"https://alice:hunter2@cdn.example.com/a.mp4\", expectedFragment: \"\u7528\u6237\u540d\u6216\u5bc6\u7801\")",
+          "(input: \"https://cdn.example.com/list.m3u8#timed\", expectedFragment: \"\u7247\u6bb5\")"
+        ],
         "MediaHub.Tests.ServerUrlNormalizerTests.Emby_addresses_normalise": [
           "(input: \"  HTTPS://Media.Example.COM  \", display: \"https://media.example.com\", apiRoot: \"https://media.example.com/emby\", explicitPort: False, subPath: False)",
           "(input: \"http://h\", display: \"http://h\", apiRoot: \"http://h/emby\", explicitPort: False, subPath: False)",
@@ -2440,6 +2856,45 @@
           "(input: \"https://host?\", expectedFragment: \"\u67e5\u8be2\u53c2\u6570\")",
           "(input: \"not a url\", expectedFragment: \"\u65e0\u6cd5\u89e3\u6790\")",
           "(input: \"ws://host\", expectedFragment: \"http\")"
+        ],
+        "MediaHub.Tests.SmbSourceTests.A_missing_share_names_the_target_the_user_typed": [
+          "(code: 2)",
+          "(code: 3)",
+          "(code: 53)",
+          "(code: 67)"
+        ],
+        "MediaHub.Tests.SmbSourceTests.A_rejected_logon_names_the_credential_and_never_the_secret": [
+          "(code: 1326, expected: \"\u8d26\u53f7\u6216\u5bc6\u7801\")",
+          "(code: 1327, expected: \"\u8d26\u53f7\u53d7\u9650\")",
+          "(code: 1385, expected: \"\u7f51\u7edc\u767b\u5f55\")",
+          "(code: 1909, expected: \"\u9501\u5b9a\")",
+          "(code: 86, expected: \"\u8d26\u53f7\u6216\u5bc6\u7801\")"
+        ],
+        "MediaHub.Tests.SmbSourceTests.An_unusable_address_is_rejected_with_a_sentence_that_says_what_to_fix": [
+          "(input: \"\", expected: \"\u8bf7\u586b\u5199\u5171\u4eab\u5730\u5740\")",
+          "(input: \"\\\\\\\\na*s\\\\media\", expected: \"\u4e3b\u673a\u540d\u4e0d\u5408\u6cd5\")",
+          "(input: \"\\\\\\\\nas\", expected: \"\u5171\u4eab\u540d\")",
+          "(input: \"\\\\\\\\nas:445\\\\media\", expected: \"\u4e3b\u673a\u540d\u4e0d\u5408\u6cd5\")",
+          "(input: \"\\\\\\\\nas\\\\\", expected: \"\u5171\u4eab\u540d\")",
+          "(input: \"\\\\\\\\nas\\\\media\\\\.\", expected: \"\u4e0d\u5408\u6cd5\")",
+          "(input: \"\\\\\\\\nas\\\\media\\\\..\\\\other\", expected: \"\u4e0d\u5408\u6cd5\")",
+          "(input: \"https://nas/media\", expected: \"smb://\")",
+          "(input: \"nas\\\\media\", expected: \"\u5f00\u5934\")"
+        ],
+        "MediaHub.Tests.SmbSourceTests.Network_and_conflict_codes_stay_distinguishable": [
+          "(code: 1203, expected: Network)",
+          "(code: 121, expected: Timeout)",
+          "(code: 1219, expected: Conflict)",
+          "(code: 1231, expected: Network)",
+          "(code: 1232, expected: Network)",
+          "(code: 1311, expected: Network)",
+          "(code: 64, expected: Network)"
+        ],
+        "MediaHub.Tests.SmbSourceTests.The_same_share_typed_four_ways_is_one_address": [
+          "(input: \"//NAS/Media\")",
+          "(input: \"\\\\\\\\NAS\\\\Media\")",
+          "(input: \"cifs://NAS/Media/\")",
+          "(input: \"smb://NAS/Media\")"
         ],
         "MediaHub.Tests.SourceSyncApprovalGateTests.ActionsThatWriteNothingStaySkippedEvenWhenAllowed": [
           "(action: IgnoreStale)",
@@ -2635,17 +3090,57 @@
           "(code: \"receipt-missing\")",
           "(code: \"receipt-not-enabled\")",
           "(code: \"receipt-timeout\")"
+        ],
+        "MediaHub.Tests.UpdateChainTests.IsNewerComparesNumerically": [
+          "(candidate: \"1.0.0\", installed: \"1.0.0\", expected: False)",
+          "(candidate: \"1.0.0\", installed: \"1.1.0\", expected: False)",
+          "(candidate: \"1.1\", installed: \"1.1.0\", expected: False)",
+          "(candidate: \"1.1.0\", installed: \"1.0.0\", expected: True)",
+          "(candidate: \"1.2\", installed: \"1.1.9\", expected: True)",
+          "(candidate: \"nonsense\", installed: \"1.0.0\", expected: False)"
+        ],
+        "MediaHub.Tests.UpdateChainTests.ManifestRejectsUnsafeOrMalformedFields": [
+          "(version: \"1.1.0\", package: \"../evil.zip\")",
+          "(version: \"1.1.0\", package: \"payload.7z\")",
+          "(version: \"1.1.0\", package: \"sub/evil.zip\")",
+          "(version: \"not-a-version\", package: \"a.zip\")"
+        ],
+        "MediaHub.Tests.UpdateChainTests.NormalizePadsMissingComponents": [
+          "(input: \"1.0.0\", expected: \"1.0.0.0\")",
+          "(input: \"1.1\", expected: \"1.1.0.0\")",
+          "(input: \"1.10.0+abcdef\", expected: \"1.10.0.0\")",
+          "(input: \"2.0.1.7\", expected: \"2.0.1.7\")"
+        ],
+        "MediaHub.Tests.UpdateChainTests.SourceRejectsUnsupportedInput": [
+          "(value: \"\")",
+          "(value: \"ftp://example.com/updates\")"
+        ],
+        "MediaHub.Tests.UpdateSignatureTests.HttpsRequiresAPublisherSignature": [
+          "(raw: \"https://media.example.com:8443/mediahub/\")",
+          "(raw: \"https://updates.example.com/mediahub/\")"
+        ],
+        "MediaHub.Tests.UpdateSignatureTests.LoopbackMirrorsStayAccepted": [
+          "(raw: \"http://127.0.0.1:8099/mediahub/\")",
+          "(raw: \"http://[::1]:8099/mediahub/\")",
+          "(raw: \"http://localhost:8099/mediahub/\")"
+        ],
+        "MediaHub.Tests.UpdateSignatureTests.PlainHttpToARemoteHostIsRefused": [
+          "(raw: \"http://203.0.113.10/mediahub/\")",
+          "(raw: \"http://updates.example.com/mediahub/\")"
         ]
       },
       "truncated": {
+        "MediaHub.Tests.CertificateTrustTests.Fingerprints_are_normalised_to_upper_hex": 4,
+        "MediaHub.Tests.CertificateTrustTests.Invalid_fingerprints_are_rejected": 3,
         "MediaHub.Tests.FavoriteMappingTests.IsFavorite_maps_onto_the_domain_flag": 2,
+        "MediaHub.Tests.OneDriveSourceTests.Token_errors_become_readable_sentences_without_the_service_description": 1,
         "MediaHub.Tests.RedactionTests.Credential_query_values_are_masked": 1,
         "MediaHub.Tests.ServerUrlNormalizerSecurityTests.Query_and_fragment_are_refused_without_echoing_them": 1,
         "MediaHub.Tests.SourceSyncBaselineCodecTests.Deserialize_RejectsUnusableDocuments": 1,
         "MediaHub.Tests.SyncCliTests.Parse_RejectsMalformedCommandLinesWithStableCodes": 1
       },
       "outcomes": {
-        "Passed": 1959
+        "Passed": 2262
       }
     },
     {
