@@ -557,6 +557,8 @@ class PlayerViewModelSubtitleCenterTest {
                     ),
                 ),
             )
+            // SwitchablePlaybackEngine 通过协程镜像子引擎快照，需先让转发完成再选择。
+            runCurrent()
             engine.audioResult = TrackSelectionResult.TRACK_UNAVAILABLE
             vm.onAudioTrackSelected(AudioTrack(0))
             assertEquals("该音频轨道当前不可用", vm.trackNotice.value)
