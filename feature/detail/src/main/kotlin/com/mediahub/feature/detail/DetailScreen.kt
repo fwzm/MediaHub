@@ -436,6 +436,17 @@ fun DetailBody(
             )
         }
 
+        if (metadataState.ratings.isNotEmpty()) {
+            RatingsStrip(
+                ratings = metadataState.ratings,
+                average = metadataState.averageRating,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 8.dp),
+            )
+        }
+
         // 条目 72：服务器没有 UserData 进度时（已缓存 / 本地内容），
         // 用本地快照回显续播位置，避免播完回来仍是"立即播放"。
         val resumeProgress = localProgress?.takeIf { item.userData?.playedPercentage == null }
