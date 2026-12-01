@@ -10,6 +10,7 @@ import com.mediahub.core.database.repository.SubtitleMemoryKeys
 import com.mediahub.core.database.repository.SubtitleMemoryStore
 import com.mediahub.core.logging.LogTag
 import com.mediahub.core.logging.Logger
+import com.mediahub.model.AudioTrack
 import com.mediahub.model.MediaDetail
 import com.mediahub.model.MediaItem
 import com.mediahub.model.MediaServer
@@ -30,6 +31,7 @@ import com.mediahub.player.engine.PlaybackSession
 import com.mediahub.player.engine.PlaybackUiState
 import com.mediahub.player.engine.SeekMode
 import com.mediahub.player.engine.SubtitleCapabilities
+import com.mediahub.player.engine.TrackRowMap
 import com.mediahub.player.engine.TrackSelection
 import com.mediahub.player.engine.TrackSelectionResult
 import com.mediahub.provider.api.ConnectionStatus
@@ -104,6 +106,7 @@ class PlayerViewModelSubtitleCenterTest {
         override val kind: EngineKind = EngineKind.MEDIA3
         private val ui = MutableStateFlow(PlaybackUiState())
         override val uiState: StateFlow<PlaybackUiState> get() = ui
+        fun publishState(state: PlaybackUiState) { ui.value = state }
         override val progress: SharedFlow<PlaybackProgress> =
             kotlinx.coroutines.flow.MutableSharedFlow()
         override val events: Flow<PlaybackEvent> = flowOf()
@@ -544,10 +547,20 @@ class PlayerViewModelSubtitleCenterTest {
         try {
             runCurrent()
             runCurrent()
+            val token = 1L
+            engine.publishState(
+                PlaybackUiState(
+                    audioTracks = listOf(AudioTrack(0)),
+                    trackRowMap = TrackRowMap(
+                        audio = mapOf(0 to TrackSelection(0, 0, token)),
+                        snapshotToken = token,
+                    ),
+                ),
+            )
             engine.audioResult = TrackSelectionResult.TRACK_UNAVAILABLE
-            vm.onAudioTrackSelected(TrackSelection(0, 0))
+            vm.onAudioTrackSelected(AudioTrack(0))
             assertEquals("该音频轨道当前不可用", vm.trackNotice.value)
-            assertEquals(TrackSelection(0, 0), engine.selectedAudio)
+            assertEquals(TrackSelection(0, 0, token), engine.selectedAudio)
         } finally {
             vm.stopAndFlush()
             runCurrent()
