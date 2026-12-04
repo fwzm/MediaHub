@@ -1562,14 +1562,20 @@ foreach ($e in $baseline.suites) {
   # stops being the shape VSTest writes. The writer emits one fixed sequence, so
   # walk the direct children in document order and require exactly that sequence.
   $runSectionOrder = @('Times', 'TestSettings', 'Results', 'TestDefinitions', 'TestEntries', 'TestLists', 'ResultSummary')
+  $runOptionalSections = @('TestSettings')
+  $runTrailingSections = @('ResultFiles')
+  $runChildRequired = @($runChildOrder | Where-Object { $runTrailingSections -notcontains $_ })
+  $runExpectedOrder = @($runSectionOrder | Where-Object { $runOptionalSections -notcontains $_ -or $runChildRequired -contains $_ })
   $runSectionMatches = 0
-  for ($si = 0; $si -lt $runSectionOrder.Count; $si++) {
-    if ($si -lt $runChildOrder.Count -and $runChildOrder[$si] -eq $runSectionOrder[$si]) { $runSectionMatches++ }
+  for ($si = 0; $si -lt $runExpectedOrder.Count; $si++) {
+    if ($si -lt $runChildRequired.Count -and $runChildRequired[$si] -eq $runExpectedOrder[$si]) { $runSectionMatches++ }
   }
-  if ($runChildOrder.Count -ne $runSectionOrder.Count -or $runSectionMatches -ne $runSectionOrder.Count) {
+  $runTrailingSeen = @($runChildOrder | Where-Object { $runTrailingSections -contains $_ })
+  $runTrailingOk = $runTrailingSeen.Count -eq 0 -or ($runTrailingSeen.Count -eq 1 -and $runChildOrder[$runChildOrder.Count - 1] -eq $runTrailingSeen[0])
+  if ($runChildRequired.Count -ne $runExpectedOrder.Count -or $runSectionMatches -ne $runExpectedOrder.Count -or -not $runTrailingOk) {
     $shownOrder = 'none'
     if ($runChildOrder.Count -gt 0) { $shownOrder = $runChildOrder -join '>' }
-    $structureLost += "TestRun declares its direct children as $shownOrder while the writer emits $($runSectionOrder -join '>')"
+    $structureLost += "TestRun declares its direct children as $shownOrder while the writer emits $($runExpectedOrder -join '>') (TestSettings optional, ResultFiles last)"
   }
   if ($structureLost.Count -gt 0) {
     throw "$($e.suite): the TRX sections do not agree with each other while the total was $total - the summary, the definitions, the result rows, the entry map and the declared lists all come from this file, so one that drops a section, adds or removes entries, or pairs an entry with the wrong execution id can keep every count above identical. mismatched: $($structureLost -join ', '). A TRX whose sections disagree was hand-merged or patched; regenerate it from a clean test run."
@@ -2518,7 +2524,7 @@ foreach ($e in $baseline.suites) {
   "$($e.suite): outcomes=$($actualOutcomes.Count) baseline=outcome table $(@($e.outcomes.PSObject.Properties.Name).Count) outcomes"
   "$($e.suite): identities=$pairedIds named=$namedRows unique test ids shared by both halves"
   "$($e.suite): rowAttributes=$rowCount unique execution ids=$($execIdCounts.Count) ordered row times=$timeOrdered rows within the run window=$inWindow uniform row fields=$uniformFields rowTimeOffsets=$rowTimeOffsets/$($rowCount*2)"
-  "$($e.suite): structure=$sectionCount/7 single blocks entries=$entryCount matched entries=$matchedEntries paired execution ids=$pairedExecIds paired list ids=$pairedListIds lists=$listCount runSections=$runSectionMatches/7"
+  "$($e.suite): structure=$sectionCount/7 single blocks entries=$entryCount matched entries=$matchedEntries paired execution ids=$pairedExecIds paired list ids=$pairedListIds lists=$listCount runSections=$runSectionMatches/$($runExpectedOrder.Count)"
   "$($e.suite): executionIds=$($execByDefId.Count) distinct declared ids=$($defExecCounts.Count) paired rows=$pairedRowExecs paired result directories=$pairedRowDirs"
   "$($e.suite): displayNames=$displayNameChecked declared prefixes=$($displayNameChecked - $displayNameLost.Count) mismatched=$($displayNameLost.Count)"
   "$($e.suite): counters=$counterCount attributes required=$($requiredCounterNames.Count) missing=$($missingCounters.Count) malformed=$($malformedCounters.Count) identity=total=executed+notExecuted"
