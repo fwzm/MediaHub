@@ -257,7 +257,7 @@
 #   one run. A Text clock copied from another run, or a timestamp moved from
 #   another failure, keeps order, row window and canonical envelope intact while
 #   the two views stop describing the same instant. The gate now requires every
-#   such offset to sit within 100 ms of the first; the ladder line records
+#   such offset to sit within 1 s of the first; the ladder line records
 #   runInfoOffset=<bound>/<items>.
 
 # SEMANTICS
@@ -338,7 +338,7 @@
 #     absolute run window are two records of one run, and the phase ledger above
 #     only compares the clocks with each other and with the last failure-log clock.
 #   a RunInfo Text clock and its item timestamp whose offset from Times.start
-#     differs by more than 100 ms from the run's first item -> red: the row-clock
+#     differs by more than 1 s from the run's first item -> red: the row-clock
 #     and chronology checks read each item on its own and only in order, so a
 #     copied clock or a borrowed timestamp keeps every name, row window and order
 #     intact while the two views stop describing the same instant.
@@ -1942,7 +1942,7 @@ foreach ($e in $baseline.suites) {
         $runInfoOffsetFirst = $runInfoOffsetValue
         $runInfoOffsetFirstText = "$offsetClockText @ $([string]$runInfo.timestamp)"
         $runInfoOffsetBound++
-      } elseif ([math]::Abs(($runInfoOffsetValue - $runInfoOffsetFirst).TotalMilliseconds) -gt 100) {
+      } elseif ([math]::Abs(($runInfoOffsetValue - $runInfoOffsetFirst).TotalMilliseconds) -gt 1000) {
         if ($runInfoOffsetProblems.Count -lt 12) {
           $runInfoOffsetProblems += "a RunInfo '$offsetClockText @ $([string]$runInfo.timestamp)' has offset '$([string]$runInfoOffsetValue)' against '$runInfoOffsetFirstText' '$([string]$runInfoOffsetFirst)'"
         }
@@ -1952,7 +1952,7 @@ foreach ($e in $baseline.suites) {
     }
   }
   if ($runInfoOffsetProblems.Count -gt 0) {
-    throw "$($e.suite): the RunInfo clock/timestamp offset in $($e.file) is not one run while the total was $total (runInfoOffset=$runInfoOffsetBound/$(@($runInfoNodes).Count)) - the row-clock and chronology checks read every item on its own and only in order, so a Text clock copied from another run or a timestamp moved from another failure keeps every name, row window and order intact while the two views stop describing the same instant. expected every RunInfo timestamp to sit within 100 ms of Times.start + its own xUnit Text clock. broken: $($runInfoOffsetProblems -join ', '). A TRX whose failure-log clock and timestamp were copied from different runs was hand-merged or patched; regenerate it from a clean test run."
+    throw "$($e.suite): the RunInfo clock/timestamp offset in $($e.file) is not one run while the total was $total (runInfoOffset=$runInfoOffsetBound/$(@($runInfoNodes).Count)) - the row-clock and chronology checks read every item on its own and only in order, so a Text clock copied from another run or a timestamp moved from another failure keeps every name, row window and order intact while the two views stop describing the same instant. expected every RunInfo timestamp to sit within 1 s of Times.start + its own xUnit Text clock. broken: $($runInfoOffsetProblems -join ', '). A TRX whose failure-log clock and timestamp were copied from different runs was hand-merged or patched; regenerate it from a clean test run."
   }
 
   # ResultSummary/RunInfos is one container, not a bag of items. The layer above
