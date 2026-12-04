@@ -1839,3 +1839,195 @@ base 一侧在 2026-10-31 新增了 `doc-residue-claims` 守卫（本分支 HEAD
 ### exact-head CI 验收
 
 - 代码 head 7e9cef7933bc105bc03a95ef978ea037148072f6：windows-ci 44541458120（push）success / 44541577847（pull_request）success；同 head Android CI 44541577966 = success。
+## 6.37 基线刷新（W6-113ax）
+
+| 条目 | 旧基线 | 新基线 | 证据 |
+|---|---:|---:|---|
+| `MediaHub.Tests` expected | 1959 | 1973 | `gate-new-baseline.log`: `total=1973 baseline=1973` |
+| `MediaHub.Tests` classes | 113 | 115 | `ArtworkDiskCacheTests`（10）、`MpvSubtitleStyleTests`（2） |
+| `MediaHub.Tests` methods | — | 1656 | `methods=1656 baseline=method table 1656 methods` |
+| `MediaHub.Tests` outcomes.Passed | 1959 | 1973 | `outcomes=1 baseline=outcome table 1 outcomes` |
+| `MediaHub.WebDav.Tests` expected | 104 | 104 | `total=104 baseline=104`（未变） |
+| 基线与闸门逻辑 | 第 31 层 `16fcef0a...` | 第 31 层 `16fcef0a...` | 只改 JSON，闸门代码未动 |
+
+**为什么现在刷新**：旧基线连续产生 4 条增长 warning；这次把已由真实绿色语料证明的 14 个新增 case 固定进基线，避免 warning 常态化、并用 `total < baseline -> red` 继续挡住未来删 test 的情况。
+
+**验证**：旧基线 `::warning::` 5 条 → 新基线 1 条；两套件合计 `combined tests=2077`；`git diff --check` 干净。
+
+**额外自洽反例（EXECUTED）**：新基线 `expected` 改为 1974 而 outcome 表仍 1973 -> exit 1（`outcome table adds up to 1973 but expected is 1974`）；基线字段与结果表必须自洽。
+
+**边界**：真机 / 两机 / Windows GUI `NOT_RUN`；`W6-P1-E2E` 仍 `BLOCKED`；Draft，`G7=DO_NOT_MERGE`。
+## 6.38 第三十二层口径：RunInfo 时间戳必须属于具名失败行的行窗（W6-113ay）
+
+| 条目 | 口径 | 证据 |
+|---|---|---|
+| 检查对象 | 每个 `ResultSummary/RunInfos/RunInfo` 的 `timestamp` 与它 canonical Text 所命名的 Failed/Error 结果行 | 第 30 层只保证 Text 命名唯一行；第 31 层只保证元素归属唯一 `RunInfos` |
+| 通过条件 | `row.startTime - 1s <= RunInfo.timestamp <= row.endTime + 5s` | 真实 xUnit 2.9.3 写入器在行结束后 13–97 ms 写 RunInfo |
+| 台阶行 | `runInfoRowClock=<bound>/<items>` | 真实绿色语料两套件 `0/0`；真实失败 TRX `6/6` |
+| 负向对照 | 时间戳取 runFinish（最早结束行 + 约 7.47 s）或 runStart（最晚开始行 − 约 8.47 s）→ RED；clean-green 与 canonical RunInfo → GREEN | `D:/mh-verify/r53/results-all.json`：`oldAllZero=true`、两绿两红、每红恰好 1 条时钟行 |
+| 规模 | `check-test-suite-baseline.ps1` 2,423→2,474 行、141,834→145,306 B、+51/−0、sha256 `be062769...` | 双 shell PARSE-OK；纯 ASCII、无 BOM/CRLF |
+| 残留限制 | 只校验时间窗归属，不校验 timestamp 的时区/格式或 RunInfo 与结果行的机器名交叉；不证明 TRX 真实产生 | 仍需真实失败语料与真实 CI 作为下游证据 |
+
+**为什么前三十一层看不见**：第 29/30 层把 Text 归一化后只比较名字，第 31 层只数字元素位置；均不读 `RunInfo/@timestamp` 与具名结果行的 `startTime/endTime` 关系。
+
+**边界**：真机 / 两机 / Windows GUI `NOT_RUN`；`W6-P1-E2E` 仍 `BLOCKED`；Draft，`G7 = DO_NOT_MERGE`。
+## 6.39 第三十三层口径：失败日志必须按运行顺序读取（W6-113az）
+
+| 条目 | 口径 | 证据 |
+|---|---|---|
+| 检查对象 | 每个 `ResultSummary/RunInfos/RunInfo` 的 canonical Text `clock` 与 `@timestamp`，按列表顺序比较 | 第 32 层 row-clock 只逐项比对行窗，不比较相邻项的前后顺序 |
+| 通过条件 | Text 时钟非递减，且 item timestamp 非递减 | 真实 xUnit 2.9.3 的失败日志按运行时间递增写出 |
+| 台阶行 | `runInfoChronology=<bound>/<items>` | 真实绿色语料两套件 `0/0`；真实失败 TRX `6/6`；clean-two `2/2` |
+| 负向对照 | 交换两条 RunInfo、或把第一项 Text 时钟从 1.82 改为 5.00、或把第一项 timestamp 改到第二项之后 → RED；clean-green、fail-with-runinfo、clean-two-errors → GREEN | `D:/mh-verify/r54/results-all.json`：`oldAllZero=true`，三个 bad 例均 OLD=0/NEW=1、new `runInfoChronology=1/2`、`chronologyProblems=1` |
+| 规模 | `check-test-suite-baseline.ps1` 2,474→2,532 行、145,306→149,280 B、+58/−0、sha256 `dec21a25...` | 双 shell PARSE-OK；纯 ASCII、无 BOM/CRLF |
+| 残留限制 | 只校验失败日志在文件中的顺序，不证明 TRX 真实产生；不覆盖 RunInfo 与 ErrorInfo/StackTrace 的文本交叉引用（真实语料中 ErrorInfo/StackTrace 不含测试名，无法作为名字来源） | 仍需真实失败语料与真实 CI 作为下游证据 |
+
+**为什么前三十二层看不见**：第 29/30 层只比较 Text 名字，第 31 层只校验元素归属，第 32 层只校验单条 timestamp 的行窗；都没有读取相邻 `RunInfo` 的 Text 时钟与 timestamp 是否保持运行顺序。
+
+**边界**：真机 / 两机 / Windows GUI `NOT_RUN`；`W6-P1-E2E` 仍 `BLOCKED`；Draft，`G7 = DO_NOT_MERGE`。
+## 6.40 第三十四层口径：phase 账本必须读自己的时钟（W6-113ba）
+
+| 条目 | 口径 | 证据 |
+|---|---|---|
+| 检查对象 | `ResultSummary/Output/StdOut` 中 `Discovering`、`Discovered`、`Starting`、`Finished` 四个阶段行各自的 canonical `[xUnit.net hh:mm:ss.ff]` 时钟 | 第 24 层 phase 检查只读名称、出现次数与相对位置，不读时钟 |
+| 通过条件 | 每个 phase 恰好一行 canonical 时钟；四个时钟按阶段顺序非递减；`Finished` 不早于最后一条 RunInfo 的 canonical Text 时钟 | 真实绿色 gate-corpus 两套件均 `phaseClock=4/4 ordered=1 finishedAfterRunInfo=1`；真实失败 TRX 亦然 |
+| 台阶行 | `phaseClock=<found>/4 ordered=0或1 finishedAfterRunInfo=0或1`，原 `phaseLedger` 行保持不变 | 绿色两套件 `4/4`、`ordered=1`、`finishedAfterRunInfo=1` |
+| 负向对照 | 改 `Discovered` 时钟为 `.03`、改 `Finished` 为 `1.00`、把最后 RunInfo Text 改为 `9.99` → RED；clean-real、clean-two-errors、clean-green、fail-with-runinfo → GREEN | `D:/mh-verify/r55/results-all.json`：`oldAllZero=true`，三个 bad 例均 OLD=0/NEW=1 且恰好 1 条新问题；四个 clean 例均 OLD=0/NEW=0 |
+| 规模 | `check-test-suite-baseline.ps1` 2,532→2,613 行、149,280→154,515 B、+81/−0、sha256 `e960021a...` | 双 shell PARSE-OK；纯 ASCII、无 BOM/CRLF |
+| 残留限制 | 只校验 phase 账本与最后一条 RunInfo 的时钟互证，不证明 TRX 由 xUnit 真实产生；不覆盖 phase 时钟与 `TestRun/Times` 的绝对时间换算 | 仍需真实失败语料与真实 CI 作为下游证据 |
+
+**为什么前三十三层看不见**：第 24 层 phase 检查只读名称/位置，第 29–33 层只处理 RunInfo 的名称、归属、行窗与相邻顺序；没有任何一层读取 phase 行自身的时钟，也没有把 `Finished` 与最后一条失败日志的时钟钉在一起。
+
+**边界**：真机 / 两机 / Windows GUI `NOT_RUN`；`W6-P1-E2E` 仍 `BLOCKED`；Draft，`G7 = DO_NOT_MERGE`。
+## 6.41 第三十五层口径：phase 时钟必须落在运行窗口内（W6-113bb）
+
+| 条目 | 口径 | 证据 |
+|---|---|---|
+| 检查对象 | `TestRun/Times.start` / `finish` 与四个 `StdOut` phase 行 | 第 34 层 phaseClock 块 |
+| 通过条件 | 每个 phase clock ≤ `Times.finish - Times.start` | 真实三份语料 |
+| 台阶行 | `phaseClock=<found>/4 ordered=<0或1> finishedAfterRunInfo=<0或1> withinRun=<0或1>` | `gate-real-r56.log` |
+| 负向对照 | `Finished` 7.88→9.99；旧层 0，新层 1，恰好 1 条 window 问题 | `results-all.json` |
+| 规模 | 2,613→2,637 行；154,515→156,156 B；+29/−5 | sha256 e48317d9... |
+| 残留限制 | phase clock 仍只与 `Times` 窗口互证，不证明绝对墙钟/NTP 对齐；RunInfo 与 xUnit clock 有 ~+0.48s 常量偏移 | 真实语料观察 |
+
+**为什么第三十四层看不见**：第 34 层只比较 phase 时钟彼此和 `Finished` 与最后一条 RunInfo；修改 `Finished` 到 9.99 时所有相对关系仍成立，但已经超出 `Times.finish - Times.start` 的 8.6177s。
+
+**边界**：W6-P1-E2E BLOCKED；PR #39 NOT_RUN；GUI/两机 NOT_RUN；G7 DO_NOT_MERGE。
+## 6.42 第三十六层口径：RunInfo 时钟与时间戳必须描述同一次运行（W6-113bc）
+
+| 条目 | 口径 | 证据 |
+|---|---|---|
+| 检查对象 | 每项 RunInfo 的 canonical Text clock、`@timestamp` 与 `Times.start` | 第 36 层 offset 块 |
+| 通过条件 | 所有 `timestamp - Times.start - Text clock` 落在首项 100 ms 内 | 真实 6 项最大差 10.8 ms；clean 2 项 2.8 ms |
+| 台阶行 | `runInfoOffset=<bound>/<items>` | `gate-real-r57.log` |
+| 负向对照 | 第二项 timestamp +250 ms；旧层 0，新层 1，`runInfoOffset=1/2`，恰好 1 条 offset 问题 | `results-all.json` |
+| 规模 | 2,637→2,702 行；156,156→160,608 B；+65/−0 | sha256 90bdf991... |
+| 残留限制 | 只证明两项描述同一运行，不证明绝对墙钟/NTP 对齐；一次运行仅 1 项时无跨项对照 | 真实语料观察 |
+
+**为什么第三十五层看不见**：第 35 层只比较 phase 相对时钟与 `Times` 窗口，RunInfo 的 Text clock 和 timestamp 各自都能通过行窗、顺序和 canonical 检查；把第二项 timestamp 后移 250 ms 时，两者不再描述同一瞬间，但旧层仍全绿。
+
+**边界**：W6-P1-E2E BLOCKED；PR #39 NOT_RUN；GUI/两机 NOT_RUN；G7 DO_NOT_MERGE。
+## 6.43 第三十七层口径：Starting 不得晚于最早结果行（W6-113bd）
+
+| 条目 | 口径 | 证据 |
+|---|---|---|
+| 检查对象 | `Starting` phase clock 与所有 `UnitTestResult/@startTime` 的最早值（相对 `Times.start`） | phaseClock 块 |
+| 通过条件 | `earliestRowStart - Times.start >= Starting clock`，空结果行集视为通过 | 真实 earliest 1.133/0.931/1.819/4.442/0.849 s vs Starting 0.46/0.42/0.46/0.46/0.19 |
+| 台阶行 | `phaseClock=<n>/4 ordered=<0或1> finishedAfterRunInfo=<0或1> withinRun=<0或1> firstRowAfterStart=<0或1>` | gate-real-r58.log |
+| 负向对照 | clean-two-errors 只把 Starting .46 改 2.00；旧层 0，新层 1，`firstRowAfterStart=0`，恰好 1 条 comes-after-first-row | results-all.json |
+| 规模 | 2,702→2,743 行；160,608→162,959 B；+43/−2 | sha256 5f9cb1df... |
+| 残留限制 | 只证明 Starting 不晚于最早行；不约束 Finished 与行尾（真实语料行尾比 Finished 晚约 0.59 s，需要容差才有意义） | 真实语料观察 |
+
+**为什么第三十六层看不见**：第 34/35 层只比较 phase 时钟彼此、run 窗口和最后 RunInfo；第 36 层只比较 RunInfo 的 Text clock 与 timestamp。把 Starting 移到 2.00 时所有 phase 时钟仍递增、仍在 `Times` 窗口内、Finished 仍晚于最后 RunInfo，但最早行 1.819 已开始，旧层无法发现。
+
+**边界**：W6-P1-E2E BLOCKED；PR #39 NOT_RUN；GUI/两机 NOT_RUN；G7 DO_NOT_MERGE。
+
+## 6.44 第三十八层口径：运行窗口必须说明时区（W6-113be）
+
+| 条目 | 口径 | 证据 |
+|---|---|---|
+| 检查对象 | `Times/@start` 与 `Times/@finish` 的显式 UTC offset（`+hh:mm`/`-hh:mm`/`Z`） | declaration 块 |
+| 通过条件 | 两个窗口字段均有显式 offset；窗口 raw 为空时跳过（沿用只警告语义） | 真实语料 windowOffsets=2/2 |
+| 台阶行 | `windowOffsets=<n>/2`（与 `runDeclarations` 同行） | gate-real-r59(logs/real-green.log) |
+| 负向对照 | clean-two-errors 只去掉 finish 的 `+08:00`；旧层 0，新层 1，恰好 1 条 carries-no-explicit-UTC-offset | results-all.json |
+| 规模 | 2,743→2,770 行；162,959→164,762 B；+32/−5 | sha256 d83cc547... |
+| 残留限制 | 只校准窗口字段；`creation`/`queuing` 原有 offset 检查未变，且不约束窗口起止与 creation/queuing 的大小关系 | 真实语料创建晚于 start 约 1.06 s |
+
+**为什么第三十七层看不见**：第 37 层读的是 phase 时钟与最早结果行，全部通过 `Convert-ToInstant` 得到已解析的瞬间；缺 offset 时解析结果由宿主时区决定，计数、窗口、行序、phase 都可以不变。因此去掉 finish 的 offset 后，+08 主机上旧闸门 exit 0，而同一文件在 UTC 机器上会落在另一段时间。
+
+**边界**：W6-P1-E2E BLOCKED；PR #39 NOT_RUN；GUI/两机 NOT_RUN；G7 DO_NOT_MERGE。
+
+## 6.45 第三十九层口径：每个结果行都必须说明时区（W6-113bf）
+
+| 条目 | 口径 | 证据 |
+|---|---|---|
+| 检查对象 | 每个 `UnitTestResult/@startTime` 与 `@endTime` 的显式 UTC offset（`+hh:mm`/`-hh:mm`/`Z`） | row 循环 |
+| 通过条件 | 每个非空结果行时刻均有显式 offset；空/不可读时刻仍由既有 row metadata 条目处理 | 真实语料 rowTimeOffsets=3946/3946、208/208 |
+| 台阶行 | `rowTimeOffsets=<n>/<2n>`（与 `rowAttributes` 同行） | logs/real-green.log |
+| 负向对照 | clean-two-errors 只去掉一条 startTime 的 `+08:00`；旧层 0，新层 1，恰好 1 条 result-row-instant-carries-no-explicit-UTC-offset | results-all.json |
+| 规模 | 2,770→2,792 行；164,762→166,387 B；+26/−4 | sha256 15123356... |
+| 残留限制 | 只校准结果行时刻的声明；不建立行时刻与 phase 时钟或 `Times.creation` 的交叉约束 | 真实语料 creation 晚于 start 约 1.06 s |
+
+**为什么第三十八层看不见**：第 38 层只读 `Times/@start`/`@finish` 两个窗口字段的 offset，结果行的时刻仍经同一 `DateTimeOffset.Parse` 读取；缺 offset 时由宿主时区补全，+08 主机上解析出同一瞬间，窗口、行序、duration 与 phase 都可以全部通过。因此去掉一行 startTime 的 offset 后，旧闸门 exit 0，而同一文件在 UTC 机器上会把该行平移八小时。
+
+**边界**：W6-P1-E2E BLOCKED；PR #39 NOT_RUN；GUI/两机 NOT_RUN；G7 DO_NOT_MERGE。
+
+## 6.46 第四十层口径：失败日志条目必须说明时区（W6-113bg）
+
+| 条目 | 口径 | 证据 |
+|---|---|---|
+| 检查对象 | 每个 `ResultSummary/RunInfos/RunInfo/@timestamp` 的显式 UTC offset（`+hh:mm`/`-hh:mm`/`Z`） | RunInfo 循环 |
+| 通过条件 | 每个非空 RunInfo timestamp 均有显式 offset；空/不可读时刻仍由既有 unreadable-timestamp 条目处理 | 真实语料 timestampOffsets=6/6 与 0/0 |
+| 台阶行 | `timestampOffsets=<n>/<items>`（与 `runInfos` 同行） | logs/real-failing.log |
+| 负向对照 | clean-two-errors 只去掉第二条 RunInfo 的 `+08:00`；旧层 0，新层 1，恰好 1 条 carries-no-explicit-UTC-offset | results-all.json |
+| 规模 | 2,792→2,815 行；166,387→167,786 B；+25/−2 | sha256 d2e1fe0d... |
+| 残留限制 | 只校准失败日志条目的时刻声明；不建立条目 timestamp 与 RunInfo Text 时钟的绝对时区交叉约束 | 真实语料 runInfoOffset=6/6 已覆盖相对偏移 |
+
+**为什么第三十九层看不见**：第 39 层只读结果行 `startTime`/`endTime` 的 offset，RunInfo 条目仍经同一 `DateTimeOffset.Parse` 读取；缺 offset 时由宿主时区补全，+08 主机上解析出同一瞬间，条目数量、顺序、行窗口与 clock/timestamp offset 都可以全部通过。因此去掉一条 RunInfo 的 offset 后，旧闸门 exit 0，而同一文件在 UTC 机器上会把该条目平移八小时。
+
+**边界**：W6-P1-E2E BLOCKED；PR #39 NOT_RUN；GUI/两机 NOT_RUN；G7 DO_NOT_MERGE。
+
+## 6.47 第四十一层口径：运行报告的各节只有一个顺序（W6-113bh）
+
+| 条目 | 口径 | 证据 |
+|---|---|---|
+| 检查对象 | `TestRun` 直接子元素的文档顺序，必须恰为 `Times,TestSettings,Results,TestDefinitions,TestEntries,TestLists,ResultSummary` | `$runChildOrder` / `$runSectionOrder` |
+| 通过条件 | 子元素数量等于 7 且逐位相同；否则 `$structureLost` 追加 `TestRun declares its direct children as <实际> while the writer emits <期望>` | 真实语料 runSections=7/7 |
+| 台阶行 | `structure=7/7 ... runSections=<n>/7` | logs/real-green.log |
+| 负向对照 | clean-two-errors 只把 `<TestSettings>` 整块搬到 `</Results>` 之后（164 B 位移，文件长度不变）；旧层 0，新层 1，恰好 1 条顺序问题 | results-all.json |
+| 规模 | 2,815→2,851 行；167,786→170,342 B；+37/−1 | sha256 06d53060... |
+| 残留限制 | 只校准节的顺序与集合，不建立各节内容与节位置的交叉约束（如 `Results` 里的行是否与其物理位置相符） | 行序与 entry 顺序已由既有 rowOrder 检查覆盖 |
+
+**为什么第四十层看不见**：第 40 层只给 `RunInfo/@timestamp` 增加显式 offset 要求，第 39 层及更早的 `$sectionBlocks` 只对六个节名做出现次数计数、`TestSettings` 单独计数，没有任何检查读取 `TestRun` 子元素的位置。因此重排节块后，总数、类/方法计数、参数行、结果分布、行时间、phase 行与全部配对都不变，旧闸门 exit 0。
+
+**边界**：W6-P1-E2E BLOCKED；PR #39 NOT_RUN；GUI/两机 NOT_RUN；G7 DO_NOT_MERGE。
+
+## 6.48 第四十二层口径：每一行的时长保持写出时的形状（W6-113bi）
+
+| 条目 | 口径 | 证据 |
+|---|---|---|
+| 检查对象 | 每条 `UnitTestResult/@duration` 的文本形状，必须恰为 `hh:mm:ss.fffffff`（两位时、两位分、两位秒、七位小数） | `$durShapeOk` / `$durShapeLost` / `$rdurRaw` |
+| 通过条件 | 逐行 `-cmatch '^[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{7}$'` 命中；否则 `$rowAttrLost` 追加 `<n> row(s) carry a duration that is not written as hh:mm:ss.fffffff` | 真实语料 durationShape 全满 |
+| 台阶行 | `rowAttributes=... durationShape=<n>/<rows>` | logs/real-green.log |
+| 负向对照 | clean-two-errors 只把一条行 duration 改成 `0:00:00.0795122`（同一 tick 数、少 1 字符）；旧层 0，新层 1，恰好 1 条形状问题 | results-all.json |
+| 规模 | 2,851→2,878 行；170,342→171,849 B；+29/−3 | sha256 a8cb9628... |
+| 残留限制 | 只校准 duration 的书写形状，不建立 duration 与 start/end 的严格等值（真实语料最大差 51 ms，已有 1 秒容差告警） | 既有 `$durDrift` warning 保留 |
+
+**为什么第四十一层看不见**：第 41 层只读 `TestRun` 直接子元素的位置序列，从不解析 duration 文本；更早的 `Convert-ToMillis` 用 `[TimeSpan]::Parse`，把 `0:0:1`、`1.00:00:00`、`00:00:01.5` 一律读成合法毫秒。因此改写一条 duration 的形状后，总数、类/方法计数、参数行、结果分布、行时间、phase 行与全部配对都不变，旧闸门 exit 0。
+
+**边界**：W6-P1-E2E BLOCKED；PR #39 NOT_RUN；GUI/两机 NOT_RUN；G7 DO_NOT_MERGE。
+
+## 6.49 第四十三层口径：任何元素都不得携带写出器不会写的属性（W6-113bj）
+
+| 条目 | 口径 | 证据 |
+|---|---|---|
+| 检查对象 | 每个元素的属性名必须落在 `$AttributeVocabulary` 给出的固定集合内（元素本地名 → 写出器会写的属性） | `$attrOk` / `$attrStray` / `$attrUnknown` |
+| 通过条件 | `$xml.SelectNodes('//*')` 逐元素逐属性做 `-notcontains` 判定；多出属性时 throw `an element carries an attribute the writer does not emit`，明细形如 `UnitTestResult carries foo` | 真实语料 attributeVocabulary 全满 |
+| 台阶行 | `structure=... attributeVocabulary=<n>/<elements>` | logs/real-green.log |
+| 负向对照 | clean-two-errors 只给第一个 `<UnitTestResult ` 加 ` foo="1"`（2,697,714 → 2,698,048 B）；旧层 0，新层 1，恰好 1 条 `UnitTestResult carries foo` | results-all.json |
+| 规模 | 2,878→2,961 行；171,849→176,830 B；+84/−1 | sha256 5f6c3143... |
+| 残留限制 | 只校准属性名的词汇表，不校验属性取值（如 testType 的 GUID、computerName 的机器名）是否等于写出器常量 | 取值类不变量留给后续层 |
+
+**为什么第四十二层看不见**：第 42 层及更早只按属性名取值，唯一的属性遍历在 Counters（未知名只 warning）与 TestSettings/Deployment（只挑三个属性、其余静默忽略）。因此给任意元素追加一个属性后，总数、类/方法计数、行序、配对、phase 行与全部台阶行都不变，旧闸门 exit 0。
+
+**边界**：W6-P1-E2E BLOCKED；PR #39 NOT_RUN；GUI/两机 NOT_RUN；G7 DO_NOT_MERGE。
