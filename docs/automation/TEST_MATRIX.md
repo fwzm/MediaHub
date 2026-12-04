@@ -1839,3 +1839,49 @@ base 一侧在 2026-10-31 新增了 `doc-residue-claims` 守卫（本分支 HEAD
 ### exact-head CI 验收
 
 - 代码 head 7e9cef7933bc105bc03a95ef978ea037148072f6：windows-ci 44541458120（push）success / 44541577847（pull_request）success；同 head Android CI 44541577966 = success。
+## 6.37 基线刷新（W6-113ax）
+
+| 条目 | 旧基线 | 新基线 | 证据 |
+|---|---:|---:|---|
+| `MediaHub.Tests` expected | 1959 | 1973 | `gate-new-baseline.log`: `total=1973 baseline=1973` |
+| `MediaHub.Tests` classes | 113 | 115 | `ArtworkDiskCacheTests`（10）、`MpvSubtitleStyleTests`（2） |
+| `MediaHub.Tests` methods | — | 1656 | `methods=1656 baseline=method table 1656 methods` |
+| `MediaHub.Tests` outcomes.Passed | 1959 | 1973 | `outcomes=1 baseline=outcome table 1 outcomes` |
+| `MediaHub.WebDav.Tests` expected | 104 | 104 | `total=104 baseline=104`（未变） |
+| 基线与闸门逻辑 | 第 31 层 `16fcef0a...` | 第 31 层 `16fcef0a...` | 只改 JSON，闸门代码未动 |
+
+**为什么现在刷新**：旧基线连续产生 4 条增长 warning；这次把已由真实绿色语料证明的 14 个新增 case 固定进基线，避免 warning 常态化、并用 `total < baseline -> red` 继续挡住未来删 test 的情况。
+
+**验证**：旧基线 `::warning::` 5 条 → 新基线 1 条；两套件合计 `combined tests=2077`；`git diff --check` 干净。
+
+**额外自洽反例（EXECUTED）**：新基线 `expected` 改为 1974 而 outcome 表仍 1973 -> exit 1（`outcome table adds up to 1973 but expected is 1974`）；基线字段与结果表必须自洽。
+
+**边界**：真机 / 两机 / Windows GUI `NOT_RUN`；`W6-P1-E2E` 仍 `BLOCKED`；Draft，`G7=DO_NOT_MERGE`。
+## 6.38 第三十二层口径：RunInfo 时间戳必须属于具名失败行的行窗（W6-113ay）
+
+| 条目 | 口径 | 证据 |
+|---|---|---|
+| 检查对象 | 每个 `ResultSummary/RunInfos/RunInfo` 的 `timestamp` 与它 canonical Text 所命名的 Failed/Error 结果行 | 第 30 层只保证 Text 命名唯一行；第 31 层只保证元素归属唯一 `RunInfos` |
+| 通过条件 | `row.startTime - 1s <= RunInfo.timestamp <= row.endTime + 5s` | 真实 xUnit 2.9.3 写入器在行结束后 13–97 ms 写 RunInfo |
+| 台阶行 | `runInfoRowClock=<bound>/<items>` | 真实绿色语料两套件 `0/0`；真实失败 TRX `6/6` |
+| 负向对照 | 时间戳取 runFinish（最早结束行 + 约 7.47 s）或 runStart（最晚开始行 − 约 8.47 s）→ RED；clean-green 与 canonical RunInfo → GREEN | `D:/mh-verify/r53/results-all.json`：`oldAllZero=true`、两绿两红、每红恰好 1 条时钟行 |
+| 规模 | `check-test-suite-baseline.ps1` 2,423→2,474 行、141,834→145,306 B、+51/−0、sha256 `be062769...` | 双 shell PARSE-OK；纯 ASCII、无 BOM/CRLF |
+| 残留限制 | 只校验时间窗归属，不校验 timestamp 的时区/格式或 RunInfo 与结果行的机器名交叉；不证明 TRX 真实产生 | 仍需真实失败语料与真实 CI 作为下游证据 |
+
+**为什么前三十一层看不见**：第 29/30 层把 Text 归一化后只比较名字，第 31 层只数字元素位置；均不读 `RunInfo/@timestamp` 与具名结果行的 `startTime/endTime` 关系。
+
+**边界**：真机 / 两机 / Windows GUI `NOT_RUN`；`W6-P1-E2E` 仍 `BLOCKED`；Draft，`G7 = DO_NOT_MERGE`。
+## 6.39 第三十三层口径：失败日志必须按运行顺序读取（W6-113az）
+
+| 条目 | 口径 | 证据 |
+|---|---|---|
+| 检查对象 | 每个 `ResultSummary/RunInfos/RunInfo` 的 canonical Text `clock` 与 `@timestamp`，按列表顺序比较 | 第 32 层 row-clock 只逐项比对行窗，不比较相邻项的前后顺序 |
+| 通过条件 | Text 时钟非递减，且 item timestamp 非递减 | 真实 xUnit 2.9.3 的失败日志按运行时间递增写出 |
+| 台阶行 | `runInfoChronology=<bound>/<items>` | 真实绿色语料两套件 `0/0`；真实失败 TRX `6/6`；clean-two `2/2` |
+| 负向对照 | 交换两条 RunInfo、或把第一项 Text 时钟从 1.82 改为 5.00、或把第一项 timestamp 改到第二项之后 → RED；clean-green、fail-with-runinfo、clean-two-errors → GREEN | `D:/mh-verify/r54/results-all.json`：`oldAllZero=true`，三个 bad 例均 OLD=0/NEW=1、new `runInfoChronology=1/2`、`chronologyProblems=1` |
+| 规模 | `check-test-suite-baseline.ps1` 2,474→2,532 行、145,306→149,280 B、+58/−0、sha256 `dec21a25...` | 双 shell PARSE-OK；纯 ASCII、无 BOM/CRLF |
+| 残留限制 | 只校验失败日志在文件中的顺序，不证明 TRX 真实产生；不覆盖 RunInfo 与 ErrorInfo/StackTrace 的文本交叉引用（真实语料中 ErrorInfo/StackTrace 不含测试名，无法作为名字来源） | 仍需真实失败语料与真实 CI 作为下游证据 |
+
+**为什么前三十二层看不见**：第 29/30 层只比较 Text 名字，第 31 层只校验元素归属，第 32 层只校验单条 timestamp 的行窗；都没有读取相邻 `RunInfo` 的 Text 时钟与 timestamp 是否保持运行顺序。
+
+**边界**：真机 / 两机 / Windows GUI `NOT_RUN`；`W6-P1-E2E` 仍 `BLOCKED`；Draft，`G7 = DO_NOT_MERGE`。
