@@ -1,7 +1,7 @@
 {
   "schema": "mediahub-queue/1",
-  "updated_at": "2026-11-19T22:50:00+08:00",
-  "updated_by": "lead-W6-113-r50",
+  "updated_at": "2026-11-20T18:40:00+08:00",
+  "updated_by": "lead-W6-113-r64",
   "note": "机器可读任务队列。状态词口径见 TEST_MATRIX.md §3。每条必须带 evidence 或 blocker，不接受空证据。",
   "tasks": [
     {
@@ -1107,6 +1107,261 @@
       "notes": "第 31 层收的是每类节点的归属：所有 RunInfo 必须直接挂在唯一 ResultSummary/RunInfos 下，所有 Deployment 必须直接挂在 TestSettings 下；把 RunInfo 放到 Deployment/TestSettings、嵌套进 RunInfo，或把额外 Deployment 放到 ResultSummary/RunInfos，都会让报告出现两个 owner。基线 JSON 与 updater 未改，无迁移。",
       "next_action": "候选下一层：①RunInfo Text 与 ErrorInfo/StackTrace 的文本交叉引用（需真实语料证明）；②Deployment 的 runDeploymentRoot 字段与 Deployment 记录的一致性；③独立任务刷新基线（1973 vs 1959）。W6-P1-E2E 仍需维护者 >=1200s 空闲窗口 + 真机。",
       "closed_at": "2026-11-19T22:50:00+08:00"
+    },
+    {
+      "id": "W6-113ax",
+      "title": "基线刷新：Windows 套件基线 1959 -> 1973（W6-113ax）",
+      "priority": "P1",
+      "status": "EXECUTED_PASS",
+      "owner": "lead-W6-113-r51",
+      "branch": "feature/windows-w6-113ax-baseline-refresh",
+      "evidence": [
+        "windows/tools/test-suite-baseline.json 165,251 -> 166,328 B, 23 insertions / 3 deletions; old sha256 99c754ad88ba61aedb3b1dac7aa88cf6381c0ec9217b29b55b6767d0e02b9e13, new sha256 0622d04fc6edc169c1b9103a0436a707fcaa6c6d8d3c6885bb9d349dad2a0cc8.",
+        "Old baseline gate-corpus: exit 0 with 5 warnings (1 virtual-list + 4 baseline growth: total 1973 > 1959, 2 new classes, 4 new methods, Passed +14); log D:/mh-verify/r52/gate-old-baseline.log.",
+        "New baseline gate-corpus: exit 0 with 1 virtual-list warning; MediaHub.Tests total=1973 baseline=1973, classes=115 baseline=class table 115 entries, methods=1656 baseline=method table 1656 methods, combined tests=2077; log D:/mh-verify/r52/gate-new-baseline.log.",
+        "Gate logic unchanged: check-test-suite-baseline.ps1 sha256 16fcef0a631c44fa95179e42aa3c4900f01d50f60cb2af9033d03791544a53bf; git diff --check clean.",
+        "Code commit cc0575a7a6a33963c82f0ed2a2ff44d72d8cde8a (chore(windows): refresh the test-suite baseline to 1973 (W6-113ax)); windows-ci 44556355724 (push) success, 44556498755 (pull_request) success; Android CI 44556499067 success."
+      ],
+      "notes": "独立任务：只刷新基线 JSON，不改闸门逻辑；把已由真实绿色语料证明的 14 个新增 case 固定进基线，消除 4 条长期存在的基线增长 warning。无测试删除或降级；基线 JSON 新增 2 个类、4 个方法、Passed +14。",
+      "next_action": "候选下一层：①RunInfo Text 与 ErrorInfo/StackTrace 的文本交叉引用（需真实语料证明）；②Deployment 的 runDeploymentRoot 字段与 Deployment 记录一致性（已被现有 header 检查覆盖，需先复核）；③继续独立维护项/下一层结构不变量。W6-P1-E2E 仍需维护者 >=1200s 空闲窗口 + 真机。",
+      "closed_at": "2026-11-20T00:12:00+08:00"
+    },
+    {
+      "id": "W6-113ay",
+      "title": "第三十二层：RunInfo 时间戳必须属于具名失败行的行窗（W6-113ay）",
+      "priority": "P1",
+      "status": "EXECUTED_PASS",
+      "owner": "lead-W6-113-r52",
+      "branch": "feature/windows-w6-113ay-runinfo-row-time",
+      "evidence": [
+        "windows/tools/check-test-suite-baseline.ps1 2,423 -> 2,474 lines, 141,834 -> 145,306 B, 51 insertions / 0 deletions, sha256 be0627691778cc7867ca1052ea6471cbd4e7554121b114e96cf1c3ecb3421daa; old sha256 16fcef0a631c44fa95179e42aa3c4900f01d50f60cb2af9033d03791544a53bf; dual-shell PARSE-OK.",
+        "Real green gate-corpus: exit 0; both suites runInfoRowClock=0/0 and runInfoTextCanonical=0/0; combined tests=2077; log D:/mh-verify/r53/gate-real-r53.log.",
+        "Real failing TRX (total=767, failed=6): runInfoRowClock=6/6 and runInfoTextCanonical=6/6; only final 6 test(s) failed; log D:/mh-verify/r53/gate-real-failing-r53.log.",
+        "Negative matrix: clean-green and fail-with-runinfo OLD=0/NEW=0; runinfo-row-time-after and runinfo-row-time-before OLD=0/NEW=1; oldAllZero=true, eachRedExactlyOneClockRow=true; results D:/mh-verify/r53/results-all.json.",
+        "Code commit 92a0bf1eac2247f18872fcdcd5c8907e93c6bf37 (ci(windows): a failure log timestamp must sit on its own row (W6-113ay)); windows-ci 44572615891 (push) success, 44572841414 (pull_request) success; Android CI 44572841276 success."
+      ],
+      "notes": "第三十二层：RunInfo timestamp 必须落在 canonical Text 命名的 Failed/Error 行自己的 [start-1s, end+5s] 时间窗；真实 xUnit 2.9.3 在行结束后 13-97ms 写 RunInfo，因此保留 5s 上界。第 29/30 层只校验名字，第 31 层只校验元素归属，均不读 timestamp 与结果行的时间关系。",
+      "next_action": "候选第 33 层：①RunInfo Text 与 ErrorInfo/StackTrace 的文本交叉引用（需真实失败语料证明）；②Deployment 的 runDeploymentRoot 字段与 Deployment 记录一致性（需先复核是否已被 header 检查覆盖）；③继续独立维护项。W6-P1-E2E 仍需维护者 >=1200s 空闲窗口 + 真机。",
+      "closed_at": "2026-11-20T01:38:00+08:00"
+    },
+    {
+      "id": "W6-113az",
+      "title": "第三十三层：失败日志必须按运行顺序读取（W6-113az）",
+      "priority": "P1",
+      "status": "EXECUTED_PASS",
+      "owner": "lead-W6-113-r53",
+      "branch": "feature/windows-w6-113az-runinfo-chronology",
+      "evidence": [
+        "windows/tools/check-test-suite-baseline.ps1 2,474 -> 2,532 lines, 145,306 -> 149,280 B, 58 insertions / 0 deletions, sha256 dec21a2517990e2061aee403916e59ed6817b3e1590356d2337e50756df99096; old sha256 be0627691778cc7867ca1052ea6471cbd4e7554121b114e96cf1c3ecb3421daa; dual-shell PARSE-OK.",
+        "Real green gate-corpus: exit 0; both suites runInfoChronology=0/0 and runInfoRowClock=0/0 and runInfoTextCanonical=0/0; combined tests=2077; log D:/mh-verify/r54/gate-real-r54-final.log.",
+        "Real failing TRX (total=767, failed=6): runInfoChronology=6/6, runInfoRowClock=6/6, runInfoTextCanonical=6/6; only final 6 test(s) failed; log D:/mh-verify/r54/gate-real-failing-r54-final.log.",
+        "Negative matrix: clean-green, fail-with-runinfo, clean-two-errors OLD=0/NEW=0 (clean-two newChron=2/2); bad-clock, bad-order, bad-timestamp OLD=0/NEW=1 with newChron=1/2 and chronologyProblems=1; oldAllZero=true; results D:/mh-verify/r54/results-all.json.",
+        "Code commit e9ba2f5fcd420f091c6854e91277e2d6bafa67b2 (ci(windows): a failure log must read in the order it ran (W6-113az)); windows-ci 44590929480 (push) success, 44591032497 (pull_request) success; Android CI 44591032591 success."
+      ],
+      "notes": "第三十三层：ResultSummary/RunInfos 的每个 RunInfo 的 canonical Text clock 与 timestamp 必须按列表顺序非递减；第 32 层只校验单条 timestamp 的行窗，交换两条或改一条 Text 时钟仍可通过。",
+      "next_action": "候选下一层：①RunInfo Text 与 ErrorInfo/StackTrace 的文本交叉引用（真实语料中 ErrorInfo/StackTrace 不含测试名，当前不可行）；②Deployment/runDeploymentRoot 复核（已由 header 检查覆盖）；③继续侦察下一独立结构不变量。W6-P1-E2E 仍需维护者 >=1200s 空闲窗口 + 真机。",
+      "closed_at": "2026-11-20T03:22:00+08:00"
+    },
+    {
+      "id": "W6-113ba",
+      "title": "第三十四层：phase 账本必须读自己的时钟（W6-113ba）",
+      "priority": "P1",
+      "status": "EXECUTED_PASS",
+      "owner": "lead-W6-113-r54",
+      "branch": "feature/windows-w6-113ba-phase-clock",
+      "evidence": [
+        "windows/tools/check-test-suite-baseline.ps1 2,532 -> 2,613 lines, 149,280 -> 154,515 B, 81 insertions / 0 deletions, sha256 e960021ab6dd3ec410457ad0ace976a301b0a4e883ee914ae455cac250634d01; old sha256 dec21a2517990e2061aee403916e59ed6817b3e1590356d2337e50756df99096; dual-shell PARSE-OK.",
+        "Real green gate-corpus: exit 0; both suites phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 and phaseLedger=4/4 ordered=1; combined tests=2077; log D:/mh-verify/r55/gate-real-r55.log.",
+        "Real failing TRX (total=767, failed=6): phaseClock=4/4 ordered=1 finishedAfterRunInfo=1, runInfoChronology=6/6, runInfoRowClock=6/6; only final 6 test(s) failed; log D:/mh-verify/r55/gate-real-failing-r55.log.",
+        "Negative matrix 7 cases: clean-real, clean-two-errors, clean-green, fail-with-runinfo OLD=0/NEW=0; bad-phase-order, bad-finished-before-runinfo, bad-runinfo-clock-after-finished OLD=0/NEW=1 with exactly one new phase-clock problem; oldAllZero=true; results D:/mh-verify/r55/results-all.json.",
+        "Code commit 1984beb76d4c382783af6b85ec805fa46623af0d (ci(windows): the phase ledger must read its own clocks (W6-113ba)); windows-ci 44606617816 (push) success, 44606767243 (pull_request) success; Android CI 44606767401 success."
+      ],
+      "notes": "第三十四层：StdOut 四个 phase 行必须各带 canonical [xUnit.net hh:mm:ss.ff] 时钟、非递减，且 Finished 不早于最后一条 RunInfo canonical Text 时钟；第 24 层只读名称/位置，第 29-33 层只处理 RunInfo。",
+      "next_action": "候选第 35 层：继续从真实失败语料侦察可证的结构不变量；候选① RunInfo 与 ErrorInfo/StackTrace 文本交叉引用已因真实语料不含测试名而不可行，候选② Deployment/runDeploymentRoot 已由 header 检查覆盖。W6-P1-E2E 仍需维护者 >=1200s 空闲窗口 + 真机。",
+      "closed_at": "2026-11-20T04:54:00+08:00"
+    },
+    {
+      "id": "W6-113bb",
+      "title": "第三十五层：phase 时钟必须落在运行窗口内（W6-113bb）",
+      "priority": "P1",
+      "status": "EXECUTED_PASS",
+      "owner": "lead-W6-113-r55",
+      "branch": "feature/windows-w6-113bb-phase-window",
+      "evidence": [
+        "windows/tools/check-test-suite-baseline.ps1 2,613 -> 2,637 lines, 154,515 -> 156,156 B, 29 insertions / 5 deletions, sha256 e48317d9d00dcc1daa72537845b9e67939d4d524f0a492f3ea3f28dba0d602d9; old sha256 e960021ab6dd3ec410457ad0ace976a301b0a4e883ee914ae455cac250634d01; dual-shell PARSE-OK.",
+        "Real green gate-corpus: exit 0; both suites phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 withinRun=1; combined tests=2077; log D:/mh-verify/r56/gate-real-r56.log.",
+        "Real failing TRX (total=767, failed=6): phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 withinRun=1, runInfoChronology=6/6; only final 6 test(s) failed; log D:/mh-verify/r56/gate-real-failing-r56.log.",
+        "Negative matrix 5 cases: clean-real, clean-two-errors, clean-green, fail-with-runinfo OLD=0/NEW=0; bad-finished-beyond-window OLD=0/NEW=1 with withinRun=0 and exactly one run-window problem; oldAllZero=true; results D:/mh-verify/r56/results-all.json.",
+        "Code commit 497562a7a2b7bdfcb784ebedc504d4012e49615c (ci(windows): a phase clock must fit inside the run window (W6-113bb)); windows-ci 44622315539 (push) success, 44622330127 (pull_request) success; Android CI 44622330132 success."
+      ],
+      "notes": "第三十五层：StdOut 四个 phase 行的 canonical [xUnit.net hh:mm:ss.ff] 时钟必须 <= TestRun/Times.finish - Times.start；第 34 层只比较 phase 时钟彼此与最后 RunInfo，未读绝对运行窗口。",
+      "next_action": "候选第 36 层：继续从真实失败语料侦察可证结构不变量；RunInfo Text 时钟与 TRX @timestamp 存在约 +0.48s 常量偏移，不能直接按 Times.start 对齐；RunInfo/ErrorInfo 文本交叉引用仍不可行。W6-P1-E2E 仍需维护者 >=1200s 空闲窗口 + 真机。",
+      "closed_at": "2026-11-20T06:25:00+08:00"
+    },
+    {
+      "id": "W6-113bc",
+      "title": "第三十六层：RunInfo 时钟与时间戳必须描述同一次运行（W6-113bc）",
+      "priority": "P1",
+      "status": "EXECUTED_PASS",
+      "owner": "lead-W6-113-r56",
+      "branch": "feature/windows-w6-113bc-runinfo-offset",
+      "evidence": [
+        "windows/tools/check-test-suite-baseline.ps1 2,637 -> 2,702 lines, 156,156 -> 160,608 B, 65 insertions / 0 deletions, sha256 90bdf991f8c4caf5c501ece6fc683aab30be604e80316fc5244d0233efcf1548; old sha256 e48317d9d00dcc1daa72537845b9e67939d4d524f0a492f3ea3f28dba0d602d9; dual-shell PARSE-OK.",
+        "Real green gate-corpus: exit 0; both suites runInfoOffset=0/0 and phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 withinRun=1; combined tests=2077; log D:/mh-verify/r57/gate-real-r57.log.",
+        "Real failing TRX (total=767, failed=6): runInfoOffset=6/6 (offsets 0.4897/0.4793/0.4789/0.4840/0.4830/0.4796 s, max spread 10.8 ms), runInfoChronology=6/6; only final 6 test(s) failed; log D:/mh-verify/r57/gate-real-failing-r57.log.",
+        "Negative matrix 5 cases: clean-real 0/0, clean-two-errors 2/2, clean-green 0/0, fail-with-runinfo 1/1 (all OLD=0/NEW=0); bad-runinfo-offset OLD=0/NEW=1 with runInfoOffset=1/2 and exactly one has-offset problem; oldAllZero=true; results D:/mh-verify/r57/results-all.json.",
+        "Code commit 11a11c3a2b8dc8c3c59c85abc7930fc676971409 (ci(windows): the failure-log clock and timestamp must describe one run (W6-113bc)); windows-ci 44634075916 (push) success, 44634139804 (pull_request) success; Android CI 44634139760 success."
+      ],
+      "notes": "第三十六层：每项 RunInfo 的 canonical Text clock 与 @timestamp 是同一事件的两个视图；timestamp - Times.start - Text clock 在一次运行内必须落在首项 100 ms 内。第 35 层只检查 phase 窗口；第 33 层只检查顺序。",
+      "next_action": "候选第 37 层：继续从真实失败语料侦察可证结构不变量；现有 offset 检查在只有 1 项 RunInfo 时无跨项对照；RunInfo/ErrorInfo 文本交叉引用仍不可行；W6-P1-E2E 仍需维护者 >=1200s 空闲窗口 + 真机。",
+      "closed_at": "2026-11-20T07:55:00+08:00"
+    },
+    {
+      "id": "W6-113bd",
+      "title": "第三十七层：Starting 不得晚于最早结果行（W6-113bd）",
+      "priority": "P1",
+      "status": "EXECUTED_PASS",
+      "owner": "lead-W6-113-r57",
+      "branch": "feature/windows-w6-113bd-phase-start-bound",
+      "evidence": [
+        "windows/tools/check-test-suite-baseline.ps1 2,702 -> 2,743 lines, 160,608 -> 162,959 B, 43 insertions / 2 deletions, sha256 5f9cb1dfe544706e9b3dcd8da144a5511dedc3b45a02d8dd1973c4b62cd022d2; old sha256 90bdf991f8c4caf5c501ece6fc683aab30be604e80316fc5244d0233efcf1548; dual-shell PARSE-OK.",
+        "Real green gate-corpus: exit 0; both suites phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 withinRun=1 firstRowAfterStart=1; combined tests=2077; log D:/mh-verify/r58/gate-real-r58.log.",
+        "Real failing TRX (total=767, failed=6): firstRowAfterStart=1, runInfoChronology=6/6, runInfoOffset=6/6; only final 6 test(s) failed; log D:/mh-verify/r58/gate-real-failing-r58.log.",
+        "Negative matrix 5 cases: clean-real 0/0, clean-two-errors 0/0, clean-green 0/0, fail-with-runinfo 0/0, each firstRowAfterStart=1; bad-starting-after-first-row OLD=0/NEW=1, firstRowAfterStart=0, exactly one comes-after-first-result-row problem; oldAllZero=true; results D:/mh-verify/r58/results-all.json.",
+        "Code commit 5ad8ff57128f3f885eb53d8a14c9855f603ef319 (ci(windows): the host cannot start after the first row (W6-113bd)); windows-ci 44646121700 (push) success, 44646185495 (pull_request) success; Android CI 44646185437 success."
+      ],
+      "notes": "第三十七层：Starting 是宿主宣布测试开始的位置，最早 UnitTestResult/@startTime 是行自己记录的开始；前者不得晚于后者。第 34-36 层只比较 phase 时钟和 RunInfo，不读结果行起始。",
+      "next_action": "候选第 38 层：继续侦察可证结构不变量；可评估 Finished 与最后一行结束时间的上界，但真实语料行尾比 Finished 晚约 0.59 s，需先确认真实分布与容差；RunInfo/ErrorInfo 文本交叉引用仍不可行；W6-P1-E2E 仍需维护者 >=1200s 空闲窗口 + 真机。",
+      "closed_at": "2026-11-20T08:56+08:00"
+    },
+    {
+      "id": "W6-113be",
+      "title": "第三十八层：运行窗口必须说明时区（W6-113be）",
+      "priority": "P1",
+      "status": "EXECUTED_PASS",
+      "owner": "lead-W6-113-r58",
+      "branch": "feature/windows-w6-113be-times-offset",
+      "evidence": [
+        "windows/tools/check-test-suite-baseline.ps1 2,743 -> 2,770 lines, 162,959 -> 164,762 B, 32 insertions / 5 deletions, sha256 d83cc5470825048914f93b1a1adefcc77055dfdfcc12017129efca102934f739; old sha256 5f9cb1dfe544706e9b3dcd8da144a5511dedc3b45a02d8dd1973c4b62cd022d2; dual-shell PARSE-OK.",
+        "Real green gate-corpus: exit 0; both suites windowOffsets=2/2 and phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 withinRun=1 firstRowAfterStart=1; combined tests=2077; log D:/mh-verify/r59/logs/real-green.log.",
+        "Real failing TRX (total=767, failed=6): windowOffsets=2/2, RunInfo chronology/offset/rowClock 6/6; only final 6 test(s) failed; log D:/mh-verify/r59/logs/real-failing.log.",
+        "Negative matrix 5 cases: clean-real 0/0, clean-two-errors 0/0, clean-green 0/0, fail-with-runinfo 0/0, windowOffsets [2,2]; bad-finish-offset OLD=0/NEW=1, windowOffsets=1/2, exactly one carries-no-explicit-UTC-offset problem; oldAllZero=true; results D:/mh-verify/r59/results-all.json.",
+        "Code commit d959d8a4be3317bebde9d19848a1e63b22f426a2 (ci(windows): the run window must say which zone it is in (W6-113be)); windows-ci 44661323482 (push) success, 44661419649 (pull_request) success; Android CI 44661419404 success."
+      ],
+      "notes": "第三十八层：Times/@start 与 Times/@finish 必须携带显式 UTC offset。Convert-ToInstant 用 DateTimeOffset.Parse，无 offset 时按宿主本地时区解释；同一 TRX 在不同机器上会界定不同窗口，而计数与行序不变。creation/queuing 原有 offset 检查未变。",
+      "next_action": "候选第 39 层：继续从真实语料侦察可证结构不变量（如 Counters total 与实际 UnitTestResult 行数的等式）；避免 duration 与 start/end 严格等值（真实最大差 51 ms，已有 1 s 容差 warning）；Finished 与最后一行结束时间的上界需要容差，暂不选；RunInfo/ErrorInfo 文本交叉引用仍不可行；W6-P1-E2E 仍需维护者 >=1200s 空闲窗口 + 真机。",
+      "closed_at": "2026-11-20T11:10:00+08:00"
+    },
+    {
+      "id": "W6-113bf",
+      "title": "第三十九层：每个结果行都必须说明时区（W6-113bf）",
+      "priority": "P1",
+      "status": "EXECUTED_PASS",
+      "owner": "lead-W6-113-r59",
+      "branch": "feature/windows-w6-113bf-row-time-offset",
+      "evidence": [
+        "windows/tools/check-test-suite-baseline.ps1 2,770 -> 2,792 lines, 164,762 -> 166,387 B, 26 insertions / 4 deletions, sha256 1512335643e22714e41cde09b2cf6909161f20689ab1a85fd42b70b7c207be99; old sha256 d83cc5470825048914f93b1a1adefcc77055dfdfcc12017129efca102934f739; dual-shell PARSE-OK.",
+        "Real green gate-corpus: exit 0; both suites rowTimeOffsets=3946/3946 and 208/208, phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 withinRun=1 firstRowAfterStart=1; combined tests=2077; log D:/mh-verify/r60/logs/real-green.log.",
+        "Real failing TRX (total=767, failed=6): rowTimeOffsets=1534/1534 and 208/208, RunInfo chronology/offset/rowClock 6/6; only final 6 test(s) failed; log D:/mh-verify/r60/logs/real-failing.log.",
+        "Negative matrix 5 cases: clean-real 0/0, clean-two-errors 0/0, clean-green 0/0, fail-with-runinfo 0/0, rowTimeOffsets [3946,208]; bad-row-time-offset OLD=0/NEW=1, exactly one result-row-instant-carries-no-explicit-UTC-offset problem; oldAllZero=true; results D:/mh-verify/r60/results-all.json.",
+        "Code commit 41a89eee986c35a4b2240f8b0c5e8aff54847769 (ci(windows): every result row must say which zone it is in (W6-113bf)); windows-ci 44669931770 (push) success, 44669969563 (pull_request) success; Android CI 44669969519 success."
+      ],
+      "notes": "第三十九层：每个 UnitTestResult 的 startTime/endTime 必须携带显式 UTC offset。Convert-ToInstant 用 DateTimeOffset.Parse，无 offset 时按宿主本地时区解释；同一 TRX 的同一行在不同机器上会落在不同瞬间，而计数、行序、duration 与 phase 可全部不变。空/不可读时刻仍由既有 row metadata 条目处理。",
+      "next_action": "候选第 40 层：继续从真实失败语料侦察可证的结构不变量；结果行 offset 已覆盖；duration 严格等值（真实最大差 51 ms，已有 1 s 容差 warning）、Finished 与最后一行结束时间的上界（需容差）、RunInfo/ErrorInfo 文本交叉引用（缺测试名）均暂不选；W6-P1-E2E 仍需维护者 >=1200s 空闲窗口 + 真机。",
+      "closed_at": "2026-11-20T12:05:00+08:00"
+    },
+    {
+      "id": "W6-113bg",
+      "title": "第四十层：失败日志条目必须说明时区（W6-113bg）",
+      "priority": "P1",
+      "status": "EXECUTED_PASS",
+      "owner": "lead-W6-113-r60",
+      "branch": "feature/windows-w6-113bg-runinfo-zone",
+      "evidence": [
+        "windows/tools/check-test-suite-baseline.ps1 2,792 -> 2,815 lines, 166,387 -> 167,786 B, 25 insertions / 2 deletions, sha256 d2e1fe0d82d7d98f741e1903302c9fc5125019837dbb43626bd402d6bcf028b8; old sha256 1512335643e22714e41cde09b2cf6909161f20689ab1a85fd42b70b7c207be99; dual-shell PARSE-OK.",
+        "Real green gate-corpus: exit 0; both suites runInfos=0 and timestampOffsets=0/0, phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 withinRun=1 firstRowAfterStart=1; combined tests=2077; log D:/mh-verify/r61/logs/real-green.log.",
+        "Real failing TRX (total=767, failed=6, 6 RunInfo items): runInfos=6 matched=6 timestampOffsets=6/6, runInfoChronology=6/6, runInfoOffset=6/6; only final 6 test(s) failed; log D:/mh-verify/r61/logs/real-failing.log.",
+        "Negative matrix 5 cases: clean-real 0/0, clean-two-errors 0/0 with timestampOffsets 2/2, clean-green 0/0, fail-with-runinfo 0/0 with 1/1; bad-runinfo-zone OLD=0/NEW=1, exactly one carries-no-explicit-UTC-offset problem; oldAllZero=true; results D:/mh-verify/r61/results-all.json.",
+        "Code commit 74039fc02fdd26990fc63e423a0f8cef17907f55 (ci(windows): every failure-log item must say which zone it is in (W6-113bg)); windows-ci 44679133745 (push) success, 44679166137 (pull_request) success; Android CI 44679166122 success."
+      ],
+      "notes": "第四十层：ResultSummary/RunInfos/RunInfo/@timestamp 必须携带显式 UTC offset。Convert-ToInstant 用 DateTimeOffset.Parse，无 offset 时按宿主本地时区解释；同一失败日志在不同机器上把条目摆到不同瞬间，而条目数量、顺序、行窗口与 clock/timestamp offset 可全部不变。空/不可读 timestamp 仍由既有 unreadable-timestamp 条目处理。",
+      "next_action": "候选第 41 层：继续从真实语料侦察可证的结构不变量；五处显式 offset（creation/queuing/start/finish/结果行/RunInfo）已全部覆盖；duration 严格等值（真实最大差 51 ms，已有 1 s 容差 warning）、Finished 与最后一行结束时间的上界（需容差）、RunInfo/ErrorInfo 文本交叉引用（缺测试名）均暂不选；W6-P1-E2E 仍需维护者 >=1200s 空闲窗口 + 真机。",
+      "closed_at": "2026-11-20T13:05:00+08:00"
+    },
+    {
+      "id": "W6-113bh",
+      "title": "第四十一层：运行报告的各节只有一个顺序（W6-113bh）",
+      "priority": "P1",
+      "status": "EXECUTED_PASS",
+      "owner": "lead-W6-113-r61",
+      "branch": "feature/windows-w6-113bh-run-section-order",
+      "evidence": [
+        "windows/tools/check-test-suite-baseline.ps1 2,815 -> 2,851 lines, 167,786 -> 170,342 B, 37 insertions / 1 deletion, sha256 06d5306098a69accae7663e66314fed5072706ec59c9f9b7bdb5138adaa4f1e6; old sha256 d2e1fe0d82d7d98f741e1903302c9fc5125019837dbb43626bd402d6bcf028b8; dual-shell PARSE-OK.",
+        "Real green gate-corpus: exit 0; both suites structure=7/7 and runSections=7/7, phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 withinRun=1 firstRowAfterStart=1; MediaHub.Tests total=1973 baseline=1973, WebDav 104, combined tests=2077; log D:/mh-verify/r62/logs/real-green.log.",
+        "Real failing TRX (total=767, failed=6): exit 1; structure=7/7 runSections=7/7, timestampOffsets=6/6, runInfoChronology=6/6, runInfoOffset=6/6; only final 6 test(s) failed; log D:/mh-verify/r62/logs/real-failing.log.",
+        "Negative matrix 5 cases: clean-real 0/0, clean-two-errors 0/0, clean-green 0/0, fail-with-runinfo 0/0 all with runSections=7/7; bad-run-child-order OLD=0/NEW=1 with exactly one section-order problem naming both sequences; oldAllZero=true; results D:/mh-verify/r62/results-all.json.",
+        "Code commit f9213eb22874e652292fd1d0729d707c3b8de8f6 (ci(windows): the sections of a run report have one order (W6-113bh)); windows-ci 44688934804 (push) success, 44689004658 (pull_request) success; Android CI 44689004671 success."
+      ],
+      "notes": "第四十一层：TestRun 直接子元素必须恰为 Times,TestSettings,Results,TestDefinitions,TestEntries,TestLists,ResultSummary。既有 section 检查只数出现次数（六名白名单 + TestSettings 单独计数），从不读位置，因此重排节块后所有计数、配对、行时间与 phase 行不变。台阶行 structure 末尾新增 runSections=<n>/7。",
+      "next_action": "候选第 42 层：继续从真实语料侦察可证的结构不变量；已覆盖六处显式 offset、section 计数与顺序、行序与 entry 序、Counters 算术与行复现、executionId 配对、RunInfo 布局与文本；duration 严格等值（真实最大差 51 ms，已有 1 s 容差 warning）、Finished 与最后一行结束时间上界（需容差）、RunInfo/ErrorInfo 文本交叉引用（缺测试名）、ResultFiles（全部语料为空）均暂不选；W6-P1-E2E 仍需维护者 >=1200s 空闲窗口 + 真机。",
+      "closed_at": "2026-11-20T14:45:00+08:00"
+    },
+    {
+      "id": "W6-113bi",
+      "title": "第四十二层：每一行的时长保持写出时的形状（W6-113bi）",
+      "priority": "P1",
+      "status": "EXECUTED_PASS",
+      "owner": "lead-W6-113-r62",
+      "branch": "feature/windows-w6-113bi-duration-shape",
+      "evidence": [
+        "windows/tools/check-test-suite-baseline.ps1 2,851 -> 2,878 lines, 170,342 -> 171,849 B, 29 insertions / 3 deletions, sha256 a8cb9628ddc7fdc1a08ab7d6c90326ffe382c3810a70f126e0108a4e67955a55; old sha256 06d5306098a69accae7663e66314fed5072706ec59c9f9b7bdb5138adaa4f1e6; dual-shell PARSE-OK.",
+        "Real green gate-corpus: exit 0; both suites durationShape=1973/1973 and 104/104, rowTimeOffsets=3946/3946 and 208/208, phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 withinRun=1 firstRowAfterStart=1; MediaHub.Tests total=1973 baseline=1973, WebDav 104, combined tests=2077; log D:/mh-verify/r63/logs/real-green.log.",
+        "Real failing TRX (total=767, failed=6): exit 1; durationShape=767/767, timestampOffsets=6/6, runInfoChronology=6/6, runInfoOffset=6/6; only final 6 test(s) failed; log D:/mh-verify/r63/logs/real-failing.log.",
+        "Corpus census: 4,043 result rows across 7 real corpora all carry 16-character canonical durations (length set exactly {16}); max 00:00:05.3670676, min 00:00:00.0000008.",
+        "Negative matrix 5 cases: clean-real 0/0, clean-two-errors 0/0, clean-green 0/0, fail-with-runinfo 0/0 all with durationShape full; bad-duration-shape OLD=0/NEW=1 with exactly one shape problem (1 row(s) carry a duration that is not written as hh:mm:ss.fffffff); oldAllZero=true; results D:/mh-verify/r63/results-all.json.",
+        "Code commit 7eee35e3197355fe7ced2306f5c229d2767c4514 (ci(windows): every row duration keeps the shape the writer gives it (W6-113bi)); windows-ci 44699199883 (push) success, 44699247427 (pull_request) success; Android CI 44699247182 success."
+      ],
+      "notes": "第四十二层：每条 UnitTestResult/@duration 的文本形状必须恰为 hh:mm:ss.fffffff。既有 Convert-ToMillis 用 [TimeSpan]::Parse，宽容接受 0:0:1、00:00:01、000:00:01、00:00:01.5、1.00:00:00，所以被改写的 duration 读得通、不触发 unreadable/negative 与 1 秒 drift 告警、也不动台阶行。台阶行 rowAttributes 末尾新增 durationShape=<n>/<rows>。",
+      "next_action": "候选第 43 层：继续从真实语料侦察可证的结构不变量；已覆盖六处显式 offset、section 计数与顺序、行序与 entry 序、Counters 算术与行复现、executionId 配对、RunInfo 布局与文本、duration 书写形状；duration 严格等值（真实最大差 51 ms，已有 1 s 容差 warning）、Finished 与最后一行结束时间上界（需容差）、RunInfo/ErrorInfo 文本交叉引用（缺测试名）、ResultFiles（全部语料为空）、UnitTestResult/@resultType（100% 缺失）均暂不选；W6-P1-E2E 仍需维护者 >=1200s 空闲窗口 + 真机。",
+      "closed_at": "2026-11-20T16:05:00+08:00"
+    },
+    {
+      "id": "W6-113bj",
+      "title": "第四十三层：任何元素都不得携带写出器不会写的属性（W6-113bj）",
+      "priority": "P1",
+      "status": "EXECUTED_PASS",
+      "owner": "lead-W6-113-r63",
+      "branch": "feature/windows-w6-113bj-attribute-vocabulary",
+      "evidence": [
+        "windows/tools/check-test-suite-baseline.ps1 2,878 -> 2,961 lines, 171,849 -> 176,830 B, 84 insertions / 1 deletion, sha256 5f6c31437d4e61dd72dc5026044d218b975f538c53bf1e8c972c4edd370dc7cd; old sha256 a8cb9628ddc7fdc1a08ab7d6c90326ffe382c3810a70f126e0108a4e67955a55; dual-shell PARSE-OK.",
+        "Real green gate-corpus: exit 0; both suites attributeVocabulary=9883/9883 and 534/534, phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 withinRun=1 firstRowAfterStart=1; MediaHub.Tests total=1973 baseline=1973, WebDav 104, combined tests=2077; log D:/mh-verify/r64/logs/real-green.log.",
+        "Real failing TRX (total=767, failed=6): exit 1; attributeVocabulary=3886/3886, timestampOffsets=6/6, runInfoChronology=6/6, runInfoOffset=6/6; only final 6 test(s) failed; log D:/mh-verify/r64/logs/real-failing.log.",
+        "Corpus census: 55 element/attribute pairs across 7 real corpora, each element carrying exactly one attribute-set variant; structural elements (ErrorInfo/Message/Output/Results/RunInfos/StackTrace/StdOut/TestDefinitions/TestEntries/TestLists/Text) carry none.",
+        "Negative matrix 5 cases: clean-real 0/0, clean-two-errors 0/0, clean-green 0/0, fail-with-runinfo 0/0 all with attributeVocabulary full; bad-extra-attribute OLD=0/NEW=1 with exactly one problem (UnitTestResult carries foo); oldAllZero=true; results D:/mh-verify/r64/results-all.json.",
+        "Code commit c23bbbb2d4a316e8f0130f692b52cc167a6d847c (ci(windows): an element may not carry an attribute the writer never emits (W6-113bj)); windows-ci 44710743527 (push) success, 44710839921 (pull_request) success; Android CI 44710839943 success."
+      ],
+      "notes": "第四十三层：元素的属性名必须落在写出器固定词汇表内。既有闸门只在三处遍历属性——TestRun 的 xmlns、Counters 属性循环（未知名只 warning）、TestSettings/Deployment 属性循环（只挑 id/name/runDeploymentRoot，其余静默忽略）——其余按名取值，因此给任意元素追加属性不改变任何计数、配对、行序与台阶行。台阶行 structure 末尾新增 attributeVocabulary=<n>/<elements>；未知元素名只 warning 不 red。",
+      "next_action": "候选第 44 层：继续从真实语料侦察可证的结构不变量；已覆盖六处显式 offset、section 计数与顺序、行序与 entry 序、Counters 算术与行复现、executionId 配对、RunInfo 布局与文本、duration 书写形状、元素属性词汇表；属性取值类（testType 恒为 13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b）尚未 pin，但需权衡未来 VSTest 版本风险；duration 严格等值（真实最大差 51 ms，已有 1 s 容差 warning）、Finished 上界（需容差）、ResultFiles（全部语料为空）、UnitTestResult/@resultType（100% 缺失）均暂不选；W6-P1-E2E 仍需维护者 >=1200s 空闲窗口 + 真机。",
+      "closed_at": "2026-11-20T17:20:00+08:00"
+    },
+    {
+      "id": "W6-113bk",
+      "title": "第四十四层：同一份结果文件里的时间戳只有一个时区（W6-113bk）",
+      "priority": "P1",
+      "status": "EXECUTED_PASS",
+      "owner": "lead-W6-113-r64",
+      "branch": "feature/windows-w6-113bk-run-zone",
+      "evidence": [
+        "windows/tools/check-test-suite-baseline.ps1 2,960 -> 2,995 lines, 176,830 -> 179,584 B, 36 insertions / 1 deletion, sha256 54724ad067603802cddd574fb13bf97559b5372272dc00631516f58fdea2522f; old sha256 5f6c31437d4e61dd72dc5026044d218b975f538c53bf1e8c972c4edd370dc7cd; dual-shell PARSE-OK.",
+        "Real green gate-corpus: exit 0; MediaHub.Tests runZones=1 zoneStamps=3950, WebDav runZones=1 zoneStamps=212, phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 withinRun=1 firstRowAfterStart=1; combined tests=2077; log D:/mh-verify/r65/logs/real-green.log.",
+        "Real failing TRX (total=767, failed=6): exit 1; runZones=1 zoneStamps=1544, attributeVocabulary=3886/3886, timestampOffsets=6/6, runInfoChronology=6/6, runInfoOffset=6/6; only final 6 test(s) failed; log D:/mh-verify/r65/logs/real-failing.log.",
+        "Corpus census: each of the seven real corpora holds exactly one distinct UTC offset within the file (gate windows 3950 +08:00, webdav 212 +08:00; real TRX windows 1544 +00:00, webdav 212 +08:00; clean-two-errors 3952, clean-green 3950, fail-with-runinfo 3951 all +08:00).",
+        "Negative matrix 5 cases: clean-real 0/0, clean-two-errors 0/0, clean-green 0/0, fail-with-runinfo 0/0 all with runZones=1 on both suites; bad-mixed-zone OLD=0/NEW=1 with exactly one problem (the instants in windows-tests.trx are written in 2 different UTC offsets); oldAllZero=true; results D:/mh-verify/r65/results-all.json.",
+        "Code commit b10b118e355f041cd7122a0d6b392f36c9fe184b (ci(windows): every instant in one run report is in one zone (W6-113bk)); windows-ci 44722267860 (push) success, 44722413160 (pull_request) success; Android CI 44722413273 success."
+      ],
+      "notes": "第四十四层：一份 TRX 内全部整戳属性必须写成同一个 UTC offset。既有四处 offset 检查（Times 窗口、行 start/end、RunInfo/@timestamp、RunInfo 100 ms 排序钟）都只问单个戳带没带 offset，从不相问彼此是否一致；把某行整段时间换算成另一 offset 后 instant、时长、行序与全部台阶行不变。台阶行 structure 末尾新增 runZones=<distinct>/zoneStamps=<n>。",
+      "next_action": "候选第 45 层：继续从真实语料侦察可证的结构不变量；已覆盖六处显式 offset 与同文件时区唯一、section 计数与顺序、行序与 entry 序、Counters 算术与行复现、executionId 配对、RunInfo 布局与文本、duration 书写形状、元素属性词汇表；属性取值 pin（testType 恒为 13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b）仍待权衡 VSTest 版本风险；ResultFiles 全语料为空、resultType 100% 缺失、duration 严格等值不可行（真实最大差 51 ms，已有 1 s 容差）；W6-P1-E2E 仍需维护者 >=1200s 空闲窗口 + 真机。",
+      "closed_at": "2026-11-20T18:40:00+08:00"
     }
   ]
 }
