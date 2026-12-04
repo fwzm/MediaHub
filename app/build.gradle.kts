@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -5,6 +7,21 @@ plugins {
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
 }
+
+/**
+ * 刮削服务密钥的注入点：依次读取未跟踪的 local.properties 与 secrets.properties。
+ * 两个文件都不存在 / 缺键时保持空串 —— 运行时功能降级，构建不失败，仓库不保存真实密钥。
+ */
+val metadataSecrets = Properties().apply {
+    listOf(rootProject.file("local.properties"), rootProject.file("secrets.properties"))
+        .filter { it.exists() }
+        .forEach { file -> file.inputStream().use { load(it) } }
+}
+
+fun secret(name: String): String = metadataSecrets.getProperty(name)?.trim().orEmpty()
+
+fun buildConfigString(value: String): String =
+    "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 // 弹弹play 开放 API 凭据：只从本地 Gradle 属性读取（gradle.properties / -P 参数），
 // 不写入仓库、不进入日志。未配置时在线弹幕保持关闭并给出明确错误。
@@ -26,9 +43,22 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
+        // Trakt 凭据注入点（条目 142/146）：缺失即空串，运行时降级为"未配置"，不崩溃。
+        buildConfigField(
+            "String",
+            "TRAKT_CLIENT_ID",
+            "\"${providers.gradleProperty("mediahub.trakt.clientId").orElse("").get()}\"",
+        )
+        buildConfigField(
+            "String",
+            "TRAKT_ACCESS_TOKEN",
+            "\"${providers.gradleProperty("mediahub.trakt.accessToken").orElse("").get()}\"",
+        )
         versionName = "0.1.0-alpha.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        buildConfigField("String", "TMDB_API_KEY", buildConfigString(secret("tmdb.apiKey")))
+        buildConfigField("String", "MDBLIST_API_KEY", buildConfigString(secret("mdblist.apiKey")))
         buildConfigField("String", "DANDANPLAY_APP_ID", "\"$danDanPlayAppId\"")
         buildConfigField("String", "DANDANPLAY_APP_SECRET", "\"$danDanPlayAppSecret\"")
     }
@@ -77,6 +107,7 @@ dependencies {
     implementation(project(":core:logging"))
     implementation(project(":core:danmaku"))
     implementation(project(":core:ui"))
+    implementation(project(":metadata"))
     implementation(libs.room.runtime)
 
     implementation(project(":player:engine"))
@@ -98,7 +129,9 @@ dependencies {
     implementation(project(":feature:detail"))
     implementation(project(":feature:search"))
     implementation(project(":feature:settings"))
+    implementation(project(":feature:stats"))
     implementation(project(":feature:player"))
+    implementation(project(":core:trakt"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

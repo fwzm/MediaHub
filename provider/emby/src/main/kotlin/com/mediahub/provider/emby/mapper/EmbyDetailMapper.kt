@@ -23,9 +23,11 @@ object EmbyDetailMapper {
     fun mapDetail(dto: EmbyUserItemDto, serverId: String): MediaDetail? {
         val mapped = EmbyMediaItemMapper.map(dto, serverId) ?: return null
         // 兼容兜底（用户条目 79）：部分兼容服条目级 RunTimeTicks 缺失/不可信，
-        // 但 MediaSources[0] 仍带可用时长——回退它，避免详情显示"未知时长"。
+        // 回退到 MediaSources 中第一条可解析为正时长的来源，避免详情显示"未知时长"。
         val item = if (mapped.runtimeMs == null) {
-            val fallbackMs = EmbyDuration.fromRunTimeTicks(dto.mediaSources.firstOrNull()?.runTimeTicks)
+            val fallbackMs = dto.mediaSources.firstNotNullOfOrNull { source ->
+                EmbyDuration.fromRunTimeTicks(source.runTimeTicks)
+            }
             if (fallbackMs != null) mapped.copy(runtimeMs = fallbackMs) else mapped
         } else {
             mapped
