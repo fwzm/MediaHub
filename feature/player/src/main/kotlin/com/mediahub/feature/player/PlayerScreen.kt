@@ -1155,24 +1155,8 @@ private fun PlayerControls(
                         )
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = formatSpeed(downloadSpeedBps, cacheReadSpeedBps),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        batteryLevel?.let {
-                            Text(
-                                text = stringResource(R.string.player_battery, it),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
+                    // P10：速度/电量已移到右下角次级信息簇（SecondaryInfoCluster），
+                    // 顶部不再重复展示。
                     // SEEK-A：进度条已抽成生产组件 PlayerSeekBar（本文件下方定义）。
                     // 抽取的唯一目的是让「拖动 → 提交」契约能被**真实组件**测试验证，
                     // 而不是在测试里复制一份 Slider 只验证框架行为（PR #53 的教训）。
@@ -1256,6 +1240,14 @@ private fun PlayerControls(
                             }
                         }
                     }
+                    // P10：速度/电量不再两端对齐占满整行，而是合并成右下角次级信息簇。
+                    PlayerSecondaryInfo(
+                        speedText = formatSpeed(downloadSpeedBps, cacheReadSpeedBps),
+                        batteryText = batteryLevel?.let { stringResource(R.string.player_battery, it) },
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .padding(top = 2.dp),
+                    )
                 }
             }
         }
@@ -1411,7 +1403,7 @@ private fun formatTime(ms: Long): String {
 }
 
 @Composable
-private fun formatSpeed(bytesPerSecond: Long, cacheReadBps: Long = 0L): String {
+internal fun formatSpeed(bytesPerSecond: Long, cacheReadBps: Long = 0L): String {
     if (bytesPerSecond <= 0) {
         // 条目 19：缓存命中 seek 时网络速度为 0，但内容来自本地缓存，不应显示「未知」。
         return if (cacheReadBps > 0) {
