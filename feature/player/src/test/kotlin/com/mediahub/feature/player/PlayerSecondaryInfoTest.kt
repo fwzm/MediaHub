@@ -4,12 +4,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -18,6 +20,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
@@ -65,6 +68,24 @@ class PlayerSecondaryInfoTest {
         val bounds = composeRule.onNodeWithTag(PLAYER_SECONDARY_INFO_TAG).getUnclippedBoundsInRoot()
         assertTrue("cluster must be pushed to the right edge, was right=" + bounds.right.value, bounds.right.value >= 300f)
         assertTrue("cluster must not stretch from the left edge, was left=" + bounds.left.value, bounds.left.value > 0f)
+    }
+
+    @Test
+    fun speedShowsCacheLabelWhenNetworkIsIdleButCacheIsActive() {
+        val cacheLabel = RuntimeEnvironment.getApplication().getString(R.string.player_download_speed_cache)
+        composeRule.setContent {
+            MaterialTheme { Text(formatSpeed(0L, 1024L)) }
+        }
+        composeRule.onNodeWithText(cacheLabel).assertIsDisplayed()
+    }
+
+    @Test
+    fun speedStaysUnknownWhenNeitherNetworkNorCacheMoves() {
+        val unknownLabel = RuntimeEnvironment.getApplication().getString(R.string.player_download_speed_unknown)
+        composeRule.setContent {
+            MaterialTheme { Text(formatSpeed(0L, 0L)) }
+        }
+        composeRule.onNodeWithText(unknownLabel).assertIsDisplayed()
     }
 
     @Test

@@ -1258,7 +1258,7 @@ private fun PlayerControls(
                     }
                     // P10：速度/电量不再两端对齐占满整行，而是合并成右下角次级信息簇。
                     PlayerSecondaryInfo(
-                        speedText = formatSpeed(downloadSpeedBps),
+                        speedText = formatSpeed(downloadSpeedBps, cacheReadSpeedBps),
                         batteryText = batteryLevel?.let { stringResource(R.string.player_battery, it) },
                         modifier = Modifier
                             .align(Alignment.End)
@@ -1419,7 +1419,7 @@ private fun formatTime(ms: Long): String {
 }
 
 @Composable
-private fun formatSpeed(bytesPerSecond: Long, cacheReadBps: Long = 0L): String {
+internal fun formatSpeed(bytesPerSecond: Long, cacheReadBps: Long = 0L): String {
     if (bytesPerSecond <= 0) {
         // 条目 19：缓存命中 seek 时网络速度为 0，但内容来自本地缓存，不应显示「未知」。
         return if (cacheReadBps > 0) {
