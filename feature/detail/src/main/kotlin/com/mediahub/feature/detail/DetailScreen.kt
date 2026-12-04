@@ -64,6 +64,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mediahub.core.ui.BackdropImage
+import com.mediahub.core.ui.MediaHubThumbnailTokens
 import com.mediahub.core.ui.MediaHubStatus
 import com.mediahub.core.ui.PosterImage
 import com.mediahub.core.ui.PosterLayoutPolicy
@@ -673,7 +674,7 @@ private fun EpisodeRow(
             url = episode.posterUrl,
             contentDescription = episode.title,
             modifier = Modifier
-                .width(120.dp)
+                .width(MediaHubThumbnailTokens.THUMB_16X9_WIDTH_DP.dp)
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(6.dp)),
         )
