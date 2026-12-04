@@ -164,23 +164,12 @@ fun DetailRoute(
         },
     ) { padding ->
         when (val s = state) {
-            DetailUiState.Loading -> Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.Center,
-            ) { MediaHubStatus(title = "正在载入详情", loading = true) }
-
-            is DetailUiState.Error -> Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.Center,
-            ) {
-                MediaHubStatus(
-                    title = "详情暂时无法载入",
-                    message = s.message,
-                    icon = Icons.Default.Refresh,
-                    retryLabel = "重试",
-                    onRetry = viewModel::load,
-                )
-            }
+            // 视觉审计 D2/D3：加载/错误态统一走 core/ui 的 MediaHubStatus 三态组件
+            DetailUiState.Loading, is DetailUiState.Error -> DetailStatusPane(
+                state = s,
+                onRetry = viewModel::load,
+                modifier = Modifier.padding(padding),
+            )
 
             is DetailUiState.Content -> Column(
                 modifier = Modifier.fillMaxSize().padding(padding),
