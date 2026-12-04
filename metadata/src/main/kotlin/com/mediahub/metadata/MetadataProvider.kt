@@ -29,7 +29,18 @@ data class MetadataResult(
     val year: Int? = null,
     val posterUrl: String? = null,
     val overview: String? = null,
+    /** 原始语言标题（如英文原名），用于手动匹配时跨语言命中。 */
+    val originalTitle: String? = null,
+    /** ISO 639-1 原始语言（如 en / zh），用于匹配排序辅助判定。 */
+    val language: String? = null,
+    val mediaType: MetadataMediaType? = null,
 )
+
+/** 元数据条目的媒体类型（与 `core:model.MediaType` 解耦，仅刮削侧使用）。 */
+enum class MetadataMediaType {
+    MOVIE,
+    SERIES,
+}
 
 data class MetadataDetail(
     val source: MetadataSource,
@@ -42,6 +53,9 @@ data class MetadataDetail(
     val posterUrl: String? = null,
     val backdropUrl: String? = null,
     val rating: Double? = null,
+    val mediaType: MetadataMediaType? = null,
+    /** 外部平台 ID（键如 imdb / tvdb / tmdb），供评分聚合等多源查询。 */
+    val externalIds: Map<String, String> = emptyMap(),
 )
 
 /** 刮削源注册表（按源选择实现）。 */
