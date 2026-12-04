@@ -93,4 +93,43 @@ class PlaybackCompatibilityEvaluatorTest {
         val result = PlaybackCompatibilityEvaluator.evaluate(media, device(), limitedPrefs)
         assertEquals(PlaybackDecision.DIRECT_STREAM, result.decision)
     }
+
+    @Test
+    fun `4k sdr plus 1080p ten bit decoders cannot direct play 4k ten bit`() {
+        // 这是包络法最危险的失真：分辨率上限来自 4K SDR 解码器、10bit 来自 1080p 解码器，
+        // 若按包络判断会声称"可直连 4K 10bit"。必须按单个解码器组合判为转码。
+        val dev = DeviceCapabilities(
+            videoCodecs = setOf(
+                VideoCodecCapability(VideoCodec.HEVC, maxWidth = 3840, maxHeight = 2160, supports10Bit = false),
+                VideoCodecCapability(VideoCodec.HEVC, maxWidth = 1920, maxHeight = 1080, supports10Bit = true),
+            ),
+            audioCodecs = setOf(AudioCodec.AAC),
+            hdrSupported = setOf(HdrType.HDR10),
+        )
+        val media = MediaInfo(
+            container = "mkv",
+            videoCodec = "hevc",
+            audioCodec = "aac",
+            width = 3840,
+            height = 2160,
+            hdrType = HdrType.HDR10,
+        )
+        val result = PlaybackCompatibilityEvaluator.evaluate(media, dev, prefs)
+        assertEquals(PlaybackDecision.TRANSCODE, result.decision)
+    }
+
+    @Test
+    fun `4k sdr decoder still direct plays 4k sdr when a 1080p ten bit decoder exists`() {
+        val dev = DeviceCapabilities(
+            videoCodecs = setOf(
+                VideoCodecCapability(VideoCodec.HEVC, maxWidth = 3840, maxHeight = 2160, supports10Bit = false),
+                VideoCodecCapability(VideoCodec.HEVC, maxWidth = 1920, maxHeight = 1080, supports10Bit = true),
+            ),
+            audioCodecs = setOf(AudioCodec.AAC),
+            hdrSupported = setOf(HdrType.HDR10),
+        )
+        val media = MediaInfo(container = "mkv", videoCodec = "hevc", audioCodec = "aac", width = 3840, height = 2160)
+        val result = PlaybackCompatibilityEvaluator.evaluate(media, dev, prefs)
+        assertEquals(PlaybackDecision.DIRECT_PLAY, result.decision)
+    }
 }

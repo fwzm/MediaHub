@@ -214,6 +214,24 @@
 #   and a StdOut that names the suite it belongs to; the ladder line records
 #   summaryOutput=<n> stdout=<n> nonBlank=<0|1> suiteNamed=<0|1>.
 
+#   The run's name and its creation stamp are two descriptions of the same act.
+#   TestRun/@name carries "<user>@<machine> <date> <time>" and Times/@creation
+#   carries the machine instant, but no check above compared the two. A header
+#   whose creation stamp was shifted, or whose name was rewritten together with
+#   its deployment root, keeps every count, every row time and every header
+#   derivation identical while the report names a run that did not produce it.
+#   The gate now requires the name's date and time to match Times/@creation to
+#   the second; the ladder line records nameStamp=<0|1>.
+
+#   The console text is also a phase ledger: the host announces Discovering,
+#   Discovered, Starting and Finished for this suite, in that order, exactly once
+#   each. Layer 24 only asks whether the suite name appears somewhere in the
+#   text, so a StdOut copied from another suite and edited to mention this one
+#   can keep every count identical while the report no longer shows that this
+#   suite was discovered and run. The gate now requires one line per phase
+#   naming this suite, in that order, and the ladder line records
+#   phaseLedger=<n>/4 ordered=<0|1>.
+
 # SEMANTICS
 #   total    < baseline -> red      (cases were dropped or skipped)
 #   total    > baseline -> green + warning (please refresh the baseline)
@@ -244,11 +262,38 @@
 #     Text, a timestamp outside Times, another machine, or an outcome that claims
 #     success - -> red: the failure log and the verdicts are two halves of the same
 #     report and no count above compares them
+#   a RunInfo that carries zero or more than one direct Text child -> red: the
+#     item's text is the only place its test name lives, and a duplicated or
+#     missing Text leaves the item list, timestamps and outcomes intact while
+#     the failure log no longer names one test per item.
+#   a RunInfo Text that is not exactly one Failed/Error row name once the
+#     writer's own [xUnit.net ...] prefix and [FAIL] suffix are removed -> red:
+#     the list check above only proves the name appears somewhere in the line,
+#     so extra text around it leaves the item count and every other field intact.
+#   a RunInfo Text whose envelope is not the canonical xUnit writer line -> red:
+#     the exact-name check strips whatever looks like an envelope, so a bare
+#     name, another clock precision, a tab or a wider gap still names the row
+#     while the failure log is no longer the writer's own line.
+#   a failure log split across more than one ResultSummary/RunInfos block, an
+#     empty RunInfos block beside the one that carries the items, or a RunInfos
+#     block outside ResultSummary -> red: the block is one container, and its
+#     placement is part of the summary's shape even when its item list is intact.
+#   a RunInfo item outside the one ResultSummary/RunInfos block, or a Deployment
+#     element outside TestSettings -> red: the block counts only see containers,
+#     so a parked item or a second deployment record keeps every count and its
+#     own text intact while the report assigns the run to two owners.
 #   a ResultSummary/Output/StdOut block that is missing, duplicated, blank, or
 #     whose text does not name the suite the file belongs to -> red: the console
 #     output is the host's record of what it ran, and a summary whose output block
 #     was dropped, copied from another suite, or left stale keeps every count
 #     identical.
+#   the ResultSummary/Output/StdOut phase lines (Discovering / Discovered /
+#     Starting / Finished) are missing, repeated, name another suite, or appear
+#     out of order -> red: the console text still names the suite somewhere, but
+#     no longer shows that this host discovered, started and finished it.
+#   the date and time embedded in TestRun/@name disagree with Times/@creation
+#     -> red: the run's two self-descriptions name different creation instants,
+#        even while every count and every row timing stays unchanged.
 #   an outcome kind the baseline did not have appears, or a baseline outcome
 #     reports fewer rows -> red; an outcome reporting more rows -> green + warning
 #   a test id that is not unique inside one TRX, a definition whose id has no
@@ -306,6 +351,23 @@
 #   the schema namespace is not the TeamTest 2010 one, or Times records no creation
 #     or no queueing instant, or either instant cannot be read or carries no explicit
 #     UTC offset, or the run is queued before it is created -> red
+#   a failed run that does not carry exactly one ResultSummary/RunInfos container,
+#     a run without Failed/Error rows that carries more than one, or any RunInfos
+#     block outside ResultSummary -> red
+#   a RunInfo whose direct Text children are not exactly one -> red (the item's
+#     only name was duplicated, split or dropped while the item itself survives)
+#   a RunInfo Text that, after the xUnit timestamp prefix and [FAIL] suffix are
+#     removed, is not exactly one Failed/Error row name -> red (the list check
+#     only proves containment, so a prefixed or suffixed line passed while the
+#     item no longer names one test).
+#   a RunInfo Text whose envelope is not the canonical xUnit writer line -> red
+#     (a bare name, another timestamp precision, a tab or a wider gap, or
+#     trailing text leaves the item list and the exact name intact when only
+#     the name is compared).
+#   a RunInfo item outside the one ResultSummary/RunInfos block, or a Deployment
+#     element outside TestSettings -> red (the block counts above only count the
+#     containers, so a parked item still leaves every count and its own Text
+#     intact while the report has two owners for the same run).
 
 #   the row at position N of Results does not name the test that position N of
 #     TestEntries declares -> red. The two sections are emitted from one ordered
@@ -1627,6 +1689,137 @@ foreach ($e in $baseline.suites) {
     throw "$($e.suite): the ResultSummary/RunInfos list in $($e.file) does not describe the Failed/Error rows one for one while the total was $total - the failure log and the verdicts are two halves of the same report, so a file whose log lost an item, kept a stale item, named a passing row, or moved an item outside the run window can keep every count and every ErrorInfo identical. broken: $($runInfoProblems -join ', '). A TRX whose failure log contradicts its own verdicts was hand-merged or patched; regenerate it from a clean test run."
   }
 
+  # Each RunInfo is one failure-log item and its Text is the only child that
+  # names the test. A duplicated Text or a missing one leaves the item count,
+  # timestamp, machine and outcome identical while the item no longer has one
+  # unambiguous name. The check is kept separate from the item list above so a
+  # failure log with the right number of items still fails on its own shape.
+  $runInfoTextProblems = @()
+  $runInfoTextSingular = 0
+  foreach ($runInfo in @($runInfoNodes)) {
+    $runInfoTextChildren = @()
+    foreach ($runInfoChild in @($runInfo.ChildNodes)) {
+      if ([string]$runInfoChild.LocalName -eq 'Text') { $runInfoTextChildren += $runInfoChild }
+    }
+    if (@($runInfoTextChildren).Count -eq 1) {
+      $runInfoTextSingular++
+    } elseif ($runInfoTextProblems.Count -lt 12) {
+      $runInfoTextProblems += "a RunInfo carries $(@($runInfoTextChildren).Count) Text child element(s)"
+    }
+  }
+  if ($runInfoTextProblems.Count -gt 0) {
+    throw "$($e.suite): the RunInfo text layout in $($e.file) does not give every failure log item exactly one Text element while the total was $total - the item count, timestamp, machine and outcome can all stay identical while a duplicated or missing Text leaves the failure item without one unambiguous name. broken: $($runInfoTextProblems -join ', '). A TRX whose failure log item is not a single text node was hand-merged or patched; regenerate it from a clean test run."
+  }
+
+  # The list check above asks whether a failure-log line contains a failed row
+  # name, not whether that line names exactly one test. A line with extra prose
+  # before or after the name keeps every item, timestamp, machine and outcome
+  # identical while the log no longer has one unambiguous test per line. The
+  # xUnit writer wraps its console line in a timestamp prefix and a [FAIL]
+  # suffix; that envelope is stripped before the name is compared exactly.
+  $runInfoExactProblems = @()
+  $runInfoTextExact = 0
+  foreach ($runInfo in @($runInfoNodes)) {
+    $runInfoText = ''
+    foreach ($runInfoChild in @($runInfo.ChildNodes)) {
+      if ([string]$runInfoChild.LocalName -eq 'Text') { $runInfoText = [string]$runInfoChild.InnerText; break }
+    }
+    $runInfoExactName = ([string]$runInfoText).Trim()
+    $xunitEnvelope = [regex]::Match($runInfoExactName, '^\[xUnit\.net [0-9:.]+\]\s+(?<name>.+?)\s+\[FAIL\]$')
+    if ($xunitEnvelope.Success) { $runInfoExactName = $xunitEnvelope.Groups['name'].Value }
+    $exactHit = $false
+    foreach ($fn in $failedRowNameList) {
+      if ([string]::Equals($runInfoExactName, $fn, [System.StringComparison]::Ordinal)) { $exactHit = $true; break }
+    }
+    if ($exactHit) {
+      $runInfoTextExact++
+    } elseif ($runInfoExactProblems.Count -lt 12) {
+      $runInfoExactProblems += "a RunInfo Text is not exactly one Failed/Error row name: '$runInfoExactName'"
+    }
+  }
+  if ($runInfoExactProblems.Count -gt 0) {
+    throw "$($e.suite): the RunInfo text identity in $($e.file) does not name exactly one Failed/Error row while the total was $total - the item list above only asks whether a line contains a failed test name, so extra text before or after the name keeps every item, timestamp, machine and outcome identical while the failure log stops being one test per line. broken: $($runInfoExactProblems -join ', '). A TRX whose failure log line carries more than the test name was hand-merged or patched; regenerate it from a clean test run."
+  }
+
+  # The exact-name check above strips any line that resembles the envelope, so a
+  # bare name, a hand-written clock or a different gap still names the right row.
+  # The xUnit writer emits one fixed line: [xUnit.net hh:mm:ss.ff], five spaces,
+  # the test name, one space, [FAIL]. The failure log is that writer's line, not
+  # a template that happens to contain a name.
+  $runInfoEnvelopeProblems = @()
+  $runInfoTextCanonical = 0
+  $xunitCanonicalPattern = '\A\[xUnit\.net [0-9]{2}:[0-5][0-9]:[0-5][0-9]\.[0-9]{2}\] {5}\S(?:.*\S)? \[FAIL\]\z'
+  foreach ($runInfo in @($runInfoNodes)) {
+    $runInfoRawText = ''
+    foreach ($runInfoChild in @($runInfo.ChildNodes)) {
+      if ([string]$runInfoChild.LocalName -eq 'Text') { $runInfoRawText = [string]$runInfoChild.InnerText; break }
+    }
+    if ([regex]::IsMatch($runInfoRawText, $xunitCanonicalPattern)) {
+      $runInfoTextCanonical++
+    } elseif ($runInfoEnvelopeProblems.Count -lt 12) {
+      $runInfoEnvelopeProblems += "a RunInfo Text is not the canonical xUnit line: '$runInfoRawText'"
+    }
+  }
+  if ($runInfoEnvelopeProblems.Count -gt 0) {
+    throw "$($e.suite): the RunInfo text envelope in $($e.file) is not the line the xUnit writer emits while the total was $total - the identity check above strips any line that resembles the envelope, so a bare name, a hand-written timestamp, a tab or a wider gap, or trailing text still names the right test while the failure log stops being the writer's own line. expected '[xUnit.net hh:mm:ss.ff]     <test name> [FAIL]' with five spaces after the bracket and one before [FAIL]. broken: $($runInfoEnvelopeProblems -join ', '). A TRX whose failure log line is not the writer's canonical envelope was hand-merged or patched; regenerate it from a clean test run."
+  }
+
+  # ResultSummary/RunInfos is one container, not a bag of items. The layer above
+  # counts the items wherever they sit, so two wrappers around one item, an empty
+  # second wrapper, or a wrapper parked under Deployment all keep the item list
+  # intact. A failure log has one owner; a stray container means the summary was
+  # reassembled from more than one run.
+  $runInfoLayoutBlocks = @()
+  foreach ($summaryChild in @($xml.TestRun.ResultSummary.ChildNodes)) {
+    if ([string]$summaryChild.LocalName -eq 'RunInfos') { $runInfoLayoutBlocks += $summaryChild }
+  }
+  $runInfoLayoutCount = @($runInfoLayoutBlocks).Count
+  $runInfoLayoutAnywhere = @($xml.SelectNodes('//*[local-name()="RunInfos"]')).Count
+  $runInfoLayoutProblems = @()
+  if ($runInfoLayoutAnywhere -ne $runInfoLayoutCount) {
+    $runInfoLayoutProblems += "the summary carries $runInfoLayoutAnywhere RunInfos block(s) but only $runInfoLayoutCount directly under ResultSummary"
+  }
+  if ($failedRows -gt 0 -and $runInfoLayoutCount -ne 1) {
+    $runInfoLayoutProblems += "the summary declares $runInfoLayoutCount RunInfos block(s) for $failedRows Failed/Error row(s)"
+  }
+  if ($failedRows -eq 0 -and $runInfoLayoutCount -gt 1) {
+    $runInfoLayoutProblems += "the summary declares $runInfoLayoutCount RunInfos blocks although no row reports Failed/Error"
+  }
+  if ($runInfoLayoutProblems.Count -gt 0) {
+    throw "$($e.suite): the ResultSummary/RunInfos block layout in $($e.file) does not describe this suite's failure log while the total was $total - the items and the container that owns them are two halves of the same summary, so a file whose items were split across wrappers, whose empty second wrapper was left behind, or whose wrapper was moved outside ResultSummary can keep every count, every ErrorInfo and every RunInfo identical. broken: $($runInfoLayoutProblems -join ', '). A TRX whose failure log has no single owner was reassembled; regenerate it from a clean test run."
+  }
+
+  # The block counts above count the ResultSummary/RunInfos containers, not the
+  # RunInfo items themselves or a Deployment record outside the settings block.
+  # A RunInfo parked under Deployment or nested in another RunInfo, or a second
+  # Deployment under ResultSummary, leaves every block and header count intact
+  # while the report names two owners for one failure log or one run.
+  $runInfoOwnerCount = 0
+  foreach ($runInfoBlock in @($runInfoLayoutBlocks)) {
+    foreach ($runInfoItem in @($runInfoBlock.ChildNodes)) {
+      if ([string]$runInfoItem.LocalName -eq 'RunInfo') { $runInfoOwnerCount++ }
+    }
+  }
+  $runInfoAnywhere = @($xml.SelectNodes('//*[local-name()="RunInfo"]')).Count
+  $deploymentOwnerCount = 0
+  foreach ($headerChild in @($xml.TestRun.ChildNodes)) {
+    if ([string]$headerChild.LocalName -ne 'TestSettings') { continue }
+    foreach ($headerSub in @($headerChild.ChildNodes)) {
+      if ([string]$headerSub.LocalName -eq 'Deployment') { $deploymentOwnerCount++ }
+    }
+  }
+  $deploymentAnywhere = @($xml.SelectNodes('//*[local-name()="Deployment"]')).Count
+  $ownerProblems = @()
+  if ($runInfoAnywhere -ne $runInfoOwnerCount) {
+    $ownerProblems += "the file carries $runInfoAnywhere RunInfo item(s) but only $runInfoOwnerCount directly under the ResultSummary/RunInfos block"
+  }
+  if ($deploymentAnywhere -ne $deploymentOwnerCount) {
+    $ownerProblems += "the file carries $deploymentAnywhere Deployment element(s) but only $deploymentOwnerCount directly under TestSettings"
+  }
+  if ($ownerProblems.Count -gt 0) {
+    throw "$($e.suite): the failure-log/deployment ownership in $($e.file) does not describe this suite while the total was $total - the block counts above only count the RunInfos containers and the settings-side Deployment, so an item parked under Deployment, an item nested in another item, or a second Deployment under ResultSummary can keep every count, every name and every Text identical while the report assigns the run to two owners. broken: $($ownerProblems -join ', '). A TRX whose failure log or deployment record has a second owner was reassembled; regenerate it from a clean test run."
+  }
+
   # ResultSummary/Output/StdOut is the test host's own console text: what the
   # runner printed while it discovered and executed this suite. No check above
   # reads it, so a summary whose output was dropped, duplicated, blanked or
@@ -1665,6 +1858,40 @@ foreach ($e in $baseline.suites) {
   }
   if ($summaryOutputProblems.Count -gt 0) {
     throw "$($e.suite): the ResultSummary/Output/StdOut block in $($e.file) does not belong to this suite while the total was $total - the console output is the host's own record of what it ran, so a file whose output block was dropped, duplicated, blanked or copied from another suite can keep every count identical. broken: $($summaryOutputProblems -join ', '). A TRX whose console output contradicts its own suite was hand-merged or patched; regenerate it from a clean test run."
+  }
+
+  # The console text is also a phase ledger: the test host announces its own
+  # discovery and execution of this suite, once per phase. Layer 24 only checks
+  # that the suite name appears somewhere in the text, so a StdOut copied from
+  # another suite and edited to mention this one can still pass. The four phase
+  # lines are read by their literal marker plus this suite's name, and must
+  # appear exactly once each, in the order the host emits them.
+  $summaryPhaseNames = @('Discovering', 'Discovered', 'Starting', 'Finished')
+  $summaryPhasePositions = @{}
+  $summaryPhaseProblems = @()
+  $summaryPhaseFound = 0
+  foreach ($phaseName in $summaryPhaseNames) {
+    $phasePattern = [regex]::Escape($phaseName) + ':[ \t]*' + [regex]::Escape([string]$e.suite)
+    $phaseMatches = [regex]::Matches($summaryStdOutText, $phasePattern)
+    if ($phaseMatches.Count -ne 1) {
+      $summaryPhaseProblems += "the StdOut text carries $($phaseMatches.Count) '$phaseName' line(s) naming this suite"
+    } else {
+      $summaryPhasePositions[$phaseName] = $phaseMatches[0].Index
+      $summaryPhaseFound++
+    }
+  }
+  $summaryPhaseOrdered = 0
+  if ($summaryPhaseProblems.Count -eq 0) {
+    if ($summaryPhasePositions['Discovering'] -lt $summaryPhasePositions['Discovered'] -and
+        $summaryPhasePositions['Discovered'] -lt $summaryPhasePositions['Starting'] -and
+        $summaryPhasePositions['Starting'] -lt $summaryPhasePositions['Finished']) {
+      $summaryPhaseOrdered = 1
+    } else {
+      $summaryPhaseProblems += 'the four phase lines are not in the order Discovering, Discovered, Starting, Finished'
+    }
+  }
+  if ($summaryPhaseProblems.Count -gt 0) {
+    throw "$($e.suite): the ResultSummary/Output/StdOut phase ledger in $($e.file) does not describe this suite's discovery and run while the total was $total - the console text can still name the suite while the lines that say it was discovered, started and finished are missing, repeated or out of order, and no count above reads them. broken: $($summaryPhaseProblems -join ', '). A TRX whose console output no longer describes its own phases was hand-merged or patched; regenerate it from a clean test run."
   }
 
   # The verdict on top of the counters: ResultSummary/@outcome says how the whole
@@ -1741,11 +1968,15 @@ foreach ($e in $baseline.suites) {
   $runUser = [string]$xml.TestRun.runUser
   $runNameUser = $null
   $runNameMachine = $null
+  $runNameDate = ''
+  $runNameTime = ''
   $runNameCanonical = $false
   if ($runName -match '^(\S+)@(\S+) ([0-9]{4}-[0-9]{2}-[0-9]{2}) ([0-9]{2}:[0-9]{2}:[0-9]{2})$') {
     $runNameCanonical = $true
     $runNameUser = [string]$Matches[1]
     $runNameMachine = [string]$Matches[2]
+    $runNameDate = [string]$Matches[3]
+    $runNameTime = [string]$Matches[4]
   }
   $runUserMachine = $null
   $runUserLeaf = $null
@@ -1756,6 +1987,7 @@ foreach ($e in $baseline.suites) {
     $runUserLeaf = [string]$Matches[2]
   }
   $derivedRoot = 0
+  $nameStampMatches = 0
   $headerMachine = $null
   if ($settingsCount -ne 1) { $headerLost += "the file declares $settingsCount TestSettings block(s)" }
   if ([string]::IsNullOrWhiteSpace($settingsName)) { $headerLost += 'TestSettings names no settings block' }
@@ -1774,6 +2006,15 @@ foreach ($e in $baseline.suites) {
   if (-not $runNameCanonical) {
     if ($headerFileWarn.Count -lt 12) { $headerFileWarn += "$($e.file) run name '$runName' is not user@machine plus a timestamp - the deployment root cannot be derived from it" }
   } else {
+    if ($null -ne $declarationCreation) {
+      $runNameStamp = $runNameDate + ' ' + $runNameTime
+      $creationStamp = $declarationCreation.ToString('yyyy-MM-dd HH:mm:ss', [System.Globalization.CultureInfo]::InvariantCulture)
+      if ([string]::Equals($runNameStamp, $creationStamp, [System.StringComparison]::Ordinal)) {
+        $nameStampMatches = 1
+      } else {
+        if ($headerLost.Count -lt 12) { $headerLost += "TestRun name carries '$runNameStamp' while Times.creation is '$creationStamp'" }
+      }
+    }
     if ($runUserCanonical) {
       if (-not [string]::Equals($runNameUser, $runUserLeaf, [System.StringComparison]::OrdinalIgnoreCase)) {
         $headerLost += "TestRun name says user '$runNameUser' while runUser says '$runUserLeaf'"
@@ -1859,8 +2100,14 @@ foreach ($e in $baseline.suites) {
   "$($e.suite): counters=$counterCount attributes required=$($requiredCounterNames.Count) missing=$($missingCounters.Count) malformed=$($malformedCounters.Count) identity=total=executed+notExecuted"
   "$($e.suite): failureEvidence=$evidenceRows failed=$failedWithEvidence/$failedRows passed=$passedWithEvidence/$passedRows blankMessages=$blankFailureText duplicates=$duplicateEvidence"
   "$($e.suite): runInfos=$runInfoRows failedRows=$failedRows matched=$($matchedFailedNames.Count) passed=$runInfoForPassed unmatched=$runInfoUnmatched duplicateMatches=$runInfoDuplicates outside=$runInfoOutside blankText=$runInfoBlank wrongMachine=$runInfoWrongMachine badOutcome=$runInfoBadOutcome"
+  "$($e.suite): runInfoBlocks=$runInfoLayoutCount strayRunInfoBlocks=$([int]$runInfoLayoutAnywhere - [int]$runInfoLayoutCount)"
+  "$($e.suite): runInfoBoundary=$runInfoOwnerCount/$runInfoAnywhere deploymentBoundary=$deploymentOwnerCount/$deploymentAnywhere"
+  "$($e.suite): runInfoTexts=$runInfoTextSingular/$(@($runInfoNodes).Count)"
+  "$($e.suite): runInfoTextExact=$runInfoTextExact/$failedRows"
+  "$($e.suite): runInfoTextCanonical=$runInfoTextCanonical/$(@($runInfoNodes).Count)"
   "$($e.suite): summaryOutput=$summaryOutputBlocks stdout=$summaryStdOutBlocks nonBlank=$summaryOutputNonBlank suiteNamed=$summaryOutputNamesSuite"
-  "$($e.suite): runHeader=$headerFacts/3 settings=$settingsCount deployments=$deploymentCount derivedRoot=$derivedRoot bound rows=$boundRows header id collisions=$headerCollisions"
+  "$($e.suite): phaseLedger=$summaryPhaseFound/4 ordered=$summaryPhaseOrdered"
+  "$($e.suite): runHeader=$headerFacts/3 settings=$settingsCount deployments=$deploymentCount derivedRoot=$derivedRoot nameStamp=$nameStampMatches bound rows=$boundRows header id collisions=$headerCollisions"
   "$($e.suite): assemblyDeclaration=$assemblyPairs storage/codeBase pairs=$($assemblyPairs - $assemblyPairLostCount) same file adapters=$($adapterValues.Count)"
   "$($e.suite): listVocabulary=$listKnown/$listCount canonical names=$listCanonical distinct names=$($listNames.Count - $listNameBlank - $listNameDuplicates.Count) unreferenced lists=$($unreferencedLists.Count)"
   "$($e.suite): runDeclarations=$declarationFacts/4 namespace=$([string](@('foreign','TeamTest/2010')[$declarationNamesOk])) timestamps=$declarationStamps ordered=$declarationOrdered explicit offsets=$declarationOffsets outside window=$declarationOutside"

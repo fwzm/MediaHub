@@ -225,6 +225,7 @@ fun HomeContent(
                             items(continueWatching, key = { "${it.serverId}/${it.itemId}" }) { progress ->
                                 ContinueWatchingCard(
                                     progress = progress,
+                                    lineName = continueWatchingLineName(servers, progress.serverId),
                                     onClick = { onOpenItem(progress) },
                                     modifier = Modifier.width(276.dp),
                                 )

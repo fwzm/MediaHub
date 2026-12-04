@@ -125,7 +125,6 @@ import com.mediahub.core.ui.effects.FlowGlowClock
 import com.mediahub.core.ui.effects.rememberFlowGlowClock
 import com.mediahub.core.ui.effects.rememberPowerSaveMode
 import com.mediahub.core.ui.effects.rememberReduceMotion
-import com.mediahub.core.ui.theme.mediaHubSemanticColors
 import com.mediahub.feature.player.danmaku.DanmakuCountBadge
 import com.mediahub.feature.player.danmaku.DanmakuOverlay
 import com.mediahub.feature.player.danmaku.DanmakuSheet
@@ -618,15 +617,12 @@ fun PlayerRoute(
 
         // 引擎自动降级提示（U3-A：Media3 失败 → mpv 同位置重播）
         if (engineSwitching) {
-            Text(
-                stringResource(R.string.player_switching_engine),
-                color = Color.White,
-                style = MaterialTheme.typography.bodyMedium,
+            PlayerToast(
+                text = stringResource(R.string.player_switching_engine),
+                tone = PlayerToastTone.INFO,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 64.dp)
-                    .background(Color.Black.copy(alpha = 0.65f))
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(top = 64.dp),
             )
         }
 
@@ -672,6 +668,10 @@ fun PlayerRoute(
                         isReadingFromCache = isReadingFromCache,
                         batteryLevel = batteryLevel,
                         diagnostics = diagnostics,
+                        showDiagnostics = PlayerDiagnosticsVisibility.shouldShow(
+                            showPlayerInfoOverlay = preferences.showPlayerInfoOverlay,
+                            hasDiagnostics = diagnostics?.engine != null,
+                        ),
                         visualRequest = visualState.renderRequest,
                         visualSpectrum = spectrumProvider,
                         visualClock = sharedVisualClock,
@@ -707,36 +707,29 @@ fun PlayerRoute(
                 val audioUnsupported = engineState.shouldWarnAboutAudioOutput()
                 // 播放期错误（Source error 等）：resolve 已成功但引擎报错，显式展示（Phase 1B-2.4）
                 state.error?.let { e ->
-                    Text(
-                        stringResource(
+                    PlayerToast(
+                        text = stringResource(
                             R.string.player_playback_failed,
                             e.message ?: stringResource(R.string.player_unknown_error),
                         ),
-                        color = Color.White,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .background(Color.Black.copy(alpha = 0.65f))
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        tone = PlayerToastTone.ERROR,
+                        modifier = Modifier.align(Alignment.Center),
                     )
                 }
 
                 if (audioUnsupported) {
                     val codec = engineState.audioTracks.firstNotNullOfOrNull { prettyCodecName(it.codec) }
-                    Text(
-                        if (codec != null) {
+                    PlayerToast(
+                        text = if (codec != null) {
                             stringResource(R.string.player_audio_unsupported_codec, codec)
                         } else {
                             stringResource(R.string.player_audio_unsupported)
                         },
-                        color = MaterialTheme.mediaHubSemanticColors.warning,
-                        style = MaterialTheme.typography.bodySmall,
+                        tone = PlayerToastTone.WARNING,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .padding(top = 64.dp)
-                            .padding(horizontal = 24.dp)
-                            .background(Color.Black.copy(alpha = 0.55f))
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .padding(horizontal = 24.dp),
                     )
                 }
             }
@@ -956,7 +949,6 @@ private fun applySubtitleStyle(subtitleView: androidx.media3.ui.SubtitleView?, p
 
 private val BASE_SUBTITLE_FRACTION = SubtitleStyle.BASE_FONT_FRACTION_OF_VIDEO_HEIGHT
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun PlayerControls(
     modifier: Modifier = Modifier,
@@ -968,6 +960,7 @@ private fun PlayerControls(
     isReadingFromCache: Boolean,
     batteryLevel: Int?,
     diagnostics: PlaybackDiagnosticsState?,
+    showDiagnostics: Boolean,
     visualRequest: PlayerVisualRenderRequest,
     visualSpectrum: SpectrumProvider,
     visualClock: FlowGlowClock,
@@ -1050,34 +1043,30 @@ private fun PlayerControls(
                     modifier = Modifier.weight(1f),
                 )
             }
-            // Keep the title readable on narrow/portrait screens; actions may wrap instead
-            // of consuming all of the title's weighted row width.
-            androidx.compose.foundation.layout.FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
-            ) {
-                // 条目 101：控制层上的弹幕数量徽标，点击进入弹幕面板。
-                DanmakuCountBadge(
-                    count = danmakuCount,
-                    onClick = onShowDanmaku,
-                    modifier = Modifier.padding(top = 4.dp, end = 4.dp),
-                )
-                PlayerVisualEffectsEntry(onClick = onShowVisualEffects)
-                TextButton(onClick = onShowInfo) {
-                    Text(stringResource(R.string.player_info_entry), color = MaterialTheme.colorScheme.primary)
-                }
-                TextButton(onClick = onShowAudio) {
-                    Text(stringResource(R.string.player_audio_tracks), color = MaterialTheme.colorScheme.primary)
-                }
-                TextButton(onClick = onShowSubtitle) {
-                    Text(stringResource(R.string.player_subtitles), color = MaterialTheme.colorScheme.primary)
-                }
-                if (versionSwitchingEnabled) {
-                    TextButton(onClick = onShowVersion) {
-                        Text(stringResource(R.string.player_versions), color = MaterialTheme.colorScheme.primary)
+            // Keep the title readable on narrow/portrait screens; the four actions are
+            // icon-only buttons so they do not consume the title's weighted row width.
+            // main 的弹幕徽标与版本切换用槽位保留在原位置，避免合并时丢功能。
+            PlayerTopChromeActions(
+                onShowVisualEffects = onShowVisualEffects,
+                onShowInfo = onShowInfo,
+                onShowAudio = onShowAudio,
+                onShowSubtitle = onShowSubtitle,
+                contentBefore = {
+                    // 条目 101：控制层上的弹幕数量徽标，点击进入弹幕面板。
+                    DanmakuCountBadge(
+                        count = danmakuCount,
+                        onClick = onShowDanmaku,
+                        modifier = Modifier.padding(top = 4.dp, end = 4.dp),
+                    )
+                },
+                contentAfter = {
+                    if (versionSwitchingEnabled) {
+                        TextButton(onClick = onShowVersion) {
+                            Text(stringResource(R.string.player_versions), color = MaterialTheme.colorScheme.primary)
+                        }
                     }
-                }
-            }
+                },
+            )
             if (serverDisplayName != null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1099,9 +1088,11 @@ private fun PlayerControls(
                     )
                 }
             }
-            // 播放诊断（U4-E）：引擎/协议/首包/缓冲
-            if (diagnostics != null && diagnostics!!.engine != null) {
-                val d = diagnostics!!
+            // 播放诊断（U4-E）：引擎/协议/首包/缓冲。
+            // 审计 P5：默认隐藏，只有设置里打开「播放器显示媒体信息浮层」才出现。
+            val diagnosticsState = diagnostics
+            if (showDiagnostics && diagnosticsState != null && diagnosticsState.engine != null) {
+                val d = diagnosticsState
                 val diagParts = buildList {
                     d.engine?.let { add(it) }
                     d.mediaProtocol?.let { add(it) }
@@ -1164,24 +1155,8 @@ private fun PlayerControls(
                         )
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = formatSpeed(downloadSpeedBps, cacheReadSpeedBps),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        batteryLevel?.let {
-                            Text(
-                                text = stringResource(R.string.player_battery, it),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
+                    // P10：速度/电量已移到右下角次级信息簇（SecondaryInfoCluster），
+                    // 顶部不再重复展示。
                     // SEEK-A：进度条已抽成生产组件 PlayerSeekBar（本文件下方定义）。
                     // 抽取的唯一目的是让「拖动 → 提交」契约能被**真实组件**测试验证，
                     // 而不是在测试里复制一份 Slider 只验证框架行为（PR #53 的教训）。
@@ -1265,6 +1240,14 @@ private fun PlayerControls(
                             }
                         }
                     }
+                    // P10：速度/电量不再两端对齐占满整行，而是合并成右下角次级信息簇。
+                    PlayerSecondaryInfo(
+                        speedText = formatSpeed(downloadSpeedBps, cacheReadSpeedBps),
+                        batteryText = batteryLevel?.let { stringResource(R.string.player_battery, it) },
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .padding(top = 2.dp),
+                    )
                 }
             }
         }
@@ -1420,7 +1403,7 @@ private fun formatTime(ms: Long): String {
 }
 
 @Composable
-private fun formatSpeed(bytesPerSecond: Long, cacheReadBps: Long = 0L): String {
+internal fun formatSpeed(bytesPerSecond: Long, cacheReadBps: Long = 0L): String {
     if (bytesPerSecond <= 0) {
         // 条目 19：缓存命中 seek 时网络速度为 0，但内容来自本地缓存，不应显示「未知」。
         return if (cacheReadBps > 0) {

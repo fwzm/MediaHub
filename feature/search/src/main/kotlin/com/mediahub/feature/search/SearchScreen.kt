@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -96,6 +97,7 @@ fun SearchRoute(
         focusRequestToken = focusRequestToken,
         onBack = onBack,
         onOpenItem = onOpenItem,
+        onLoadMore = viewModel::loadMore,
     )
 }
 
@@ -111,6 +113,7 @@ fun SearchContent(
     onSelectHistory: (String) -> Unit = onQueryChange,
     onDeleteHistory: (String) -> Unit = {},
     focusRequestToken: Int = 0,
+    onLoadMore: () -> Unit = {},
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -181,6 +184,7 @@ fun SearchContent(
             onSelectHistory = onSelectHistory,
             onDeleteHistory = onDeleteHistory,
             onOpenItem = onOpenItem,
+            onLoadMore = onLoadMore,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
@@ -192,6 +196,7 @@ fun SearchContent(
 fun SearchBody(
     state: GlobalSearchState,
     onOpenItem: (MediaItem) -> Unit,
+    onLoadMore: () -> Unit = {},
     modifier: Modifier = Modifier,
     query: String = state.query,
     history: List<String> = emptyList(),
@@ -262,6 +267,17 @@ fun SearchBody(
         // 逐服务器状态行：进行中 / 失败（partial success 不打断结果流）
         if (state.isSearching || state.errors.isNotEmpty()) {
             item { ServerStatusLines(state) }
+        }
+
+        if (state.canLoadMore) {
+            item {
+                TextButton(
+                    onClick = onLoadMore,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("加载更多")
+                }
+            }
         }
 
         if (!state.isSearching && state.hits.isEmpty() && state.errors.isEmpty()) {

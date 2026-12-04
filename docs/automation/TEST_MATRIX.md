@@ -1542,3 +1542,300 @@ base 一侧在 2026-10-31 新增了 `doc-residue-claims` 守卫（本分支 HEAD
 
 ### exact-head CI 验收
 - 代码 head 781d102421ea9f8ea322e5e72e9968d48d3e2da5：windows-ci 44479925035（push）success、44479988695（pull_request）success；同 head Android CI in_progress（CI_PENDING，仅改 windows/tools，按 ADR-AUTO-001 继承）（只动 windows/tools，三子树与 77ef1f2f 逐字相同，按 ADR-AUTO-001 继承）。
+
+## 6.30 第二十五层口径：运行名与创建时刻必须同一个瞬间（W6-113aq）
+
+### 不变量
+
+| 判据 | 读取位置 | 失败方式 |
+| --- | --- | --- |
+| TestRun/@name 的日期时间与 Times/@creation 的 yyyy-MM-dd HH:mm:ss 逐字相等 | TestRun/@name、Times/@creation | RED |
+| 若 name 不是 canonical 形状，不进入本层（由既有 header 规则处理） | TestRun/@name | 既有规则 |
+| 比较使用 InvariantCulture，保留原始秒级文本 | Times/@creation | RED |
+
+### 为什么前二十四层看不见
+
+| 层 | 它读的 | 它读不到 |
+| --- | --- | --- |
+| 第 15/16 层 | Times/@creation、@queuing 的格式、顺序与窗口 | name 里的日期时间 |
+| 第 20 层 | name 的 user@machine 形状、runUser、machine、deploymentRoot 派生 | name 的日期时间 |
+| 第 22/23/24 层 | 行 verdict、失败证据、RunInfos、StdOut | header 的两个创建时刻自述 |
+| 全层 | — | TestRun/@name 与 Times/@creation 的文本一致性 |
+
+### 依据（EXECUTED）
+- 真实语料：green windows name=55160@INKCHOI 2026-11-19 13:17:39 vs creation=2026-11-19T13:17:39.6311170+08:00；failing artifact name=runneradmin@runnervmm7ud1 2026-11-17 16:02:17 vs creation=2026-11-17T16:02:17.6256719+00:00，均秒级一致。
+- 三例对照：clean-green OLD=0 NEW=0；creation-shift 与 name-shift 均 OLD=0 NEW=1，且 new ladder nameStamp=0 点名两个不同时刻。
+
+### 数据源与规模
+- check-test-suite-baseline.ps1 124,609 → 126,138 B，2,176 → 2,202 行（+1,529 B，+27/-1 行），0 非 ASCII，sha256 a075ac386e331f88c918c0c01824f49c56114ff5ca13b31d2203d0447ac18b20。
+- 台阶行：runHeader=<n>/3 ... nameStamp=<0|1> ...。
+
+### 负向对照
+- 三例矩阵全按预期；实现态 sha256 在对照前后一致，矩阵后 clean-green 复跑仍绿；旧层在两个变异上保持 PASS，证明新层不是旧层的重复。
+
+### 残留限制
+- 只比较 name 与 Times/@creation 的秒级文本；不比较 Times/@queuing、@start、@finish 与 name 的关系。
+- name 不是 canonical 形状时本层不触发，仍有既有 header 规则负责。
+- 无法证明该时间戳与真实机器时钟一致；只证明报告自身两个字段互相一致。
+
+### exact-head CI 验收
+- 代码 head eb073088d7504924a37dcfaba1f028b6df87d5f3：windows-ci 44486463532（push）/ 44486549036（pull_request）= success；同 head Android CI 44486548899 = in_progress（CI_PENDING）（只动 windows/tools，三子树与 77ef1f2f 逐字相同，按 ADR-AUTO-001 继承）。
+## 6.31 第二十六层口径：控制台输出必须命名自己的发现与运行阶段（W6-113ar）
+
+### 不变量
+
+| 判据 | 读取位置 | 失败方式 |
+| --- | --- | --- |
+| StdOut 中 Discovering、Discovered、Starting、Finished 四条阶段行各恰好 1 次，且每条都命名本套件 | ResultSummary/Output/StdOut | RED |
+| 四条阶段行按 Discovering < Discovered < Starting < Finished 的顺序出现 | ResultSummary/Output/StdOut | RED |
+| 缺失、重复、错套件、乱序任意一种都使整份报告 RED | ResultSummary/Output/StdOut | RED |
+| 台阶行记录 phaseLedger=<n>/4 ordered=<0|1> | ladder | 仅记录 |
+
+### 为什么前二十五层看不见
+
+| 层 | 它读的 | 它读不到 |
+| --- | --- | --- |
+| 第 20 层 | 头部 name 的 user@machine 形状、runDeploymentRoot 派生 | StdOut 的阶段文本 |
+| 第 22/23 层 | 每行 ErrorInfo、RunInfos 与失败行的对应 | StdOut 的阶段文本 |
+| 第 24 层 | Output/StdOut 存在、非空、任意位置出现套件名 | 四条阶段行的存在、唯一、归属与顺序 |
+| 第 25 层 | TestRun/@name 与 Times/@creation 的秒级一致 | StdOut 的阶段文本 |
+| 全层 | — | Discovering / Discovered / Starting / Finished 阶段账本 |
+
+### 依据（EXECUTED）
+- 真实绿色语料 D:/mh-w6-r41/windows/artifacts/gate-corpus：新闸门 exit 0，两套件 phaseLedger=4/4 ordered=1，combined tests=2077，只有基线增长 warning。
+- 真实测试结果 D:/mh-w6-r41/windows/artifacts/test-results-r45：新闸门 exit 0，两套件 phaseLedger=4/4 ordered=1。
+- 五例矩阵：clean-green OLD=0 NEW=0；phase-missing / phase-duplicate / phase-out-of-order / phase-wrong-suite 均 OLD=0 NEW=1，且分别点名缺失阶段、重复阶段、顺序错误、错套件。
+
+### 数据源与规模
+- check-test-suite-baseline.ps1 126,138 → 129,275 B，2,202 → 2,250 行（+1,137 B，+48/-0 行），0 非 ASCII，sha256 c40b83b59c48e293ddca3cea9c40bb98abd7c6b1e767e99c3eb23d6791163c0a。
+- 台阶行：summaryOutput=<n> stdout=<n> nonBlank=<0|1> suiteNamed=<0|1>，随后 phaseLedger=<n>/4 ordered=<0|1>。
+
+### 负向对照
+- 五例矩阵全按预期；实现态 sha256 在对照前后一致，矩阵后 clean-green 复跑仍绿；旧层在四个变异上保持 PASS，证明新层不是旧层的重复。
+
+### 残留限制
+- 只读取四条 literal 阶段行；不要求 StdOut 的时间戳与 Times/@creation 精确对齐。
+- 依赖测试主机输出阶段的英文词；宿主版本改变阶段词表时，本层会 RED，需要同步更新阶段词表。
+- 不核对 Output/StdOut 与 RunInfos 的文本交叉引用；英文 UI 语料仍是前提，否则第 20 层列表词表判据先 RED。
+
+### exact-head CI 验收
+- 代码 head bad8b42a9210aa1d895f2ed84d86e1af3184639d：windows-ci 44491834447（push）success / 44491896251（pull_request）success；同 head Android CI 44491896189 = in_progress（CI_PENDING，17:07 取证）（只动 windows/tools，三子树与 77ef1f2f 逐字相同，按 ADR-AUTO-001 继承）。
+## 6.32 第二十七层口径：失败日志必须装在一个 RunInfos 容器里（W6-113as）
+
+### 不变量
+
+| 判据 | 读取位置 | 失败方式 |
+| --- | --- | --- |
+| 有 Failed/Error 行时，ResultSummary 下必须恰有 1 个 RunInfos 块 | ResultSummary 的直接子节点 | RED |
+| 没有 Failed/Error 行时，ResultSummary 下最多 1 个 RunInfos 块 | ResultSummary 的直接子节点 | RED |
+| 整份 TRX 中任何 RunInfos 块都不得出现在 ResultSummary 之外 | //*[local-name()=RunInfos] | RED |
+| 台阶行记录 runInfoBlocks=<n> strayRunInfoBlocks=<n> | ladder | 仅记录 |
+
+### 为什么前二十六层看不见
+
+| 层 | 它读的 | 它读不到 |
+| --- | --- | --- |
+| 第 23 层 | 把所有直接 ResultSummary/RunInfos 里的 RunInfo 扁平收集并逐项核对 | 容器数量、空包装、RunInfos 的放置位置 |
+| 第 24 层 | Output/StdOut 存在、非空、出现套件名、四条阶段行 | RunInfos 包装块 |
+| 第 25 层 | TestRun/@name 与 Times/@creation 秒级一致 | RunInfos 包装块 |
+| 第 26 层 | StdOut 的 Discovering/Discovered/Starting/Finished 阶段账本 | RunInfos 包装块 |
+| 全层 | — | 失败日志的单一容器 |
+
+### 依据（EXECUTED）
+
+- 真实绿色语料 D:/mh-w6-r41/windows/artifacts/gate-corpus：新闸门 exit 0，两套件 runInfoBlocks=0 strayRunInfoBlocks=0，combined tests=2077，只有基线增长 warning。
+- 四例矩阵：clean-green 与 fail-with-runinfo 均 OLD=0 NEW=0；runinfos-extra-empty-block 与 runinfos-stray-deployment 均 OLD=0 NEW=1，且分别点名“2 RunInfos block(s) for 1 Failed/Error row(s)”与“2 RunInfos block(s) but only 1 directly under ResultSummary”。
+
+### 数据源与规模
+
+- check-test-suite-baseline.ps1 129,275 → 131,885 B，2,250 → 2,283 行（+2,610 B，+33/-0 行），0 非 ASCII，sha256 45d6ff72ded3bed62bb41c0cbffefcb687f654c2de9d3cec6c6f17509f9cc95e。
+- 台阶行：runInfos=... 之后追加 runInfoBlocks=<n> strayRunInfoBlocks=<n>。
+
+### 负向对照
+
+- 四例矩阵全按预期；实现态 sha256 在对照前后一致，矩阵后 clean-green 复跑仍绿；旧层在两个变异上保持 PASS，证明新层不是旧层的重复。
+
+### 残留限制
+
+- 只统计 RunInfos 包装块的数量与位置；不比较不同 RunInfos 块之间的内容合并语义。
+- 允许没有失败行时存在一个空 RunInfos 块，避免误伤未来 producer 的空容器。
+- 不核对 RunInfos 与 Output/StdOut 的文本交叉引用；英文 UI 语料仍是前提。
+
+### exact-head CI 验收
+
+- 代码 head 8c1d5de896b851177d1f989250020ca4f6dc5e34：windows-ci 44501175782（push）success / 44501257430（pull_request）success；同 head Android CI 44501257547 = in_progress（只动 windows/tools，三子树与 77ef1f2f 逐字相同，按 ADR-AUTO-001 继承）。
+
+## 6.33 第二十八层口径：每个失败日志项只能有一个 Text（W6-113at）
+
+### 不变量
+
+| 判据 | 读取位置 | 失败方式 |
+| --- | --- | --- |
+| 每个 RunInfo 的直接子元素中 Text 必须恰好 1 个 | ResultSummary/RunInfos/RunInfo | RED |
+| 0 个或 2 个及以上 Text 均拒绝 | 同上 | RED |
+| 台阶行记录 runInfoTexts=<singular>/<total> | ladder | 仅记录 |
+
+### 为什么前二十七层看不见
+
+| 层 | 它读的 | 它读不到 |
+| --- | --- | --- |
+| 第 23 层 | 把 RunInfos 里的 RunInfo 与失败行逐项对齐，读取第一个 Text 后 break | 第二个 Text、空 Text 兄弟 |
+| 第 27 层 | RunInfos 容器的数量与位置 | RunInfo 内部的 Text 子元素数量 |
+| 全层 | — | 失败日志项文本的单一性 |
+
+### 依据（EXECUTED）
+
+- 真实绿色语料 D:/mh-w6-r41/windows/artifacts/gate-corpus：新闸门 exit 0，两套件 runInfoTexts=0/0，combined tests=2077，只有基线增长 warning。
+- 四例矩阵：clean-green 与 fail-with-runinfo 均 OLD=0 NEW=0；runinfo-text-duplicate 与 runinfo-text-extra-empty 均 OLD=0 NEW=1，broken 均点名 `a RunInfo carries 2 Text child element(s)`。
+
+### 数据源与规模
+
+- check-test-suite-baseline.ps1 131,885 → 133,857 B，2,283 → 2,312 行（+1,972 B，+29/-0 行），0 非 ASCII，sha256 803d2f9c431a0b1b9dee768f84975b41c5a21fc1be251b23fddf00e3cad29493。
+- 台阶行：runInfoBlocks=... 之后追加 runInfoTexts=<n>/<n>。
+
+### 负向对照
+
+- 四例矩阵全按预期；实现态 sha256 在对照前后一致，矩阵后 clean-green 复跑仍绿；旧层在两个变异上保持 PASS，证明新层不是旧层的重复。
+
+### 残留限制
+
+- 只统计 RunInfo 的直接 Text 子元素数量；不比较 Text 内容与 ErrorInfo Message/StackTrace。
+- 不校验 Text 的非空性以外的格式；英文 UI 语料仍是前提。
+- 不改变基线 JSON 与 updater。
+
+### exact-head CI 验收
+
+- 代码 head 3cf422eb05a5f30519df4b1a393688ef794139b9：windows-ci 44510242835（push）success / 44510303586（pull_request）success；同 head Android CI 44510303772 = in_progress（CI_PENDING，19:03 取证）（只动 windows/tools，三子树与 77ef1f2f 逐字相同，按 ADR-AUTO-001 继承）。
+## 6.34 第二十九层口径：失败日志行必须只命名一个测试（W6-113au）
+
+### 不变量
+
+| 判据 | 读取位置 | 失败方式 |
+| --- | --- | --- |
+| 每个 RunInfo 的第一个直接 Text 子元素必须只命名一个 Failed/Error 行 | ResultSummary/RunInfos/RunInfo | RED |
+| 文本先剥离 `[xUnit.net <时间>]` 前缀与 `[FAIL]` 后缀，再与 testName 逐字比较 | 同上 | RED |
+| 归一化后为空、包含额外文本或不在失败行列表中均拒绝 | 同上 | RED |
+| 台阶行记录 runInfoTextExact=<exact>/<failedRows> | ladder | 仅记录 |
+
+### 为什么前二十八层看不见
+
+| 层 | 它读的 | 它读不到 |
+| --- | --- | --- |
+| 第 23 层 | 把 RunInfos 条目与失败行逐项对齐，用 `IndexOf(..., Ordinal)` 做子串匹配 | 测试名前后的多余文本、外层噪声 |
+| 第 28 层 | 每个 RunInfo 的直接 Text 子元素数量 | Text 内容是否只命名一个测试 |
+| 全层 | — | 失败日志行与 testName 的逐字身份 |
+
+### 依据（EXECUTED）
+
+- 真实绿色语料 D:/mh-w6-r41/windows/artifacts/gate-corpus：新闸门 exit 0，两套件 runInfoTextExact=0/0，combined tests=2077，只有基线增长 warning。
+- 真实失败语料 D:/mh-verify/r41-art/test-results/windows-tests.trx：6 个 RunInfo 的 xUnit 外壳归一化后 6/6 与 Failed/Error 行 testName 精确相等（exactRowHit=1）。
+- 五例矩阵：clean-green 与 fail-with-runinfo 均 OLD=0 NEW=0；runinfo-text-prefix、runinfo-text-suffix、runinfo-text-outside 均 OLD=0 NEW=1。
+
+### 数据源与规模
+
+- check-test-suite-baseline.ps1 133,857 → 136,513 B，2,312 → 2,351 行（+2,656 B，+39/-0 行），0 非 ASCII，sha256 b91c6aaa85c9aa31978d8952a476103737b5b0da2345137fd1ee9030da28cb58。
+- 台阶行：runInfoTexts=... 之后追加 runInfoTextExact=<n>/<n>。
+
+### 负向对照
+
+- 五例矩阵全按预期；实现态 sha256 在对照前后一致，矩阵后 clean-green 复跑仍绿；旧层在三个变异上保持 PASS，证明新层不是旧层的重复。
+
+### 残留限制
+
+- 只比较 RunInfo Text 与 Failed/Error 行 testName；不比较 ErrorInfo Message/StackTrace 的内容。
+- xUnit 外壳按已知 writer 格式归一化；其他 writer 的包装格式仍未覆盖。
+- 不改变基线 JSON 与 updater。
+
+### exact-head CI 验收
+
+- 代码 head 5780dc20e9cf87084e0f8ae5f5535f5d469e5cfc：windows-ci 44518473191（push）success / 44518540460（pull_request）success；同 head Android CI 44518540327 = in_progress（只动 windows/tools，三子树与 77ef1f2f 逐字相同，按 ADR-AUTO-001 继承）。
+
+## 6.35 第三十层口径：失败日志行必须保持 xUnit 写入器外壳（W6-113av）
+
+### 不变量
+
+| 判据 | 读取位置 | 失败方式 |
+| --- | --- | --- |
+| 每个 RunInfo 的第一个直接 Text 必须完整匹配 canonical xUnit 行 | ResultSummary/RunInfos/RunInfo | RED |
+| 时间必须是 `[xUnit.net hh:mm:ss.ff]`（两位小时、00–59 分/秒、两位小数） | 同上 | RED |
+| 时间后恰好 5 个 ASCII 空格；测试名首尾非空白 | 同上 | RED |
+| 测试名后恰好 1 个 ASCII 空格 + `[FAIL]`；整行锚定 | 同上 | RED |
+| 台阶行记录 runInfoTextCanonical=<canonical>/<RunInfos> | ladder | 仅记录 |
+
+### 为什么前二十九层看不见
+
+| 层 | 它读的 | 它读不到 |
+| --- | --- | --- |
+| 第 29 层 | 用 `[0-9:.]+` 与 `\s+` 剥壳后比较测试名 | 裸名、4/6 空格、tab、1 位小数、秒 60、`[FAIL]` 前双空格、尾随换行 |
+| 全层 | — | 整行是否就是 xUnit 写入器产生的那一行 |
+
+### 依据（EXECUTED）
+
+- 真实绿色语料 D:/mh-w6-r41/windows/artifacts/gate-corpus：新闸门 exit 0，两套件 runInfoTextCanonical=0/0，combined tests=2077，只有基线增长 warning。
+- 真实失败语料 D:/mh-verify/r41-art/test-results/windows-tests.trx：6 个 RunInfo，最终正则 runInfos=6 canonical=6。
+- 十例矩阵：clean-green 与 fail-with-runinfo 均 OLD=0 NEW=0；8 个变异例均 OLD=0 NEW=1，且每例恰好 1 条 broken。
+
+### 数据源与规模
+
+- check-test-suite-baseline.ps1 136,513 → 138,932 B，2,351 → 2,383 行（+2,419 B，+32/-0 行），0 非 ASCII，sha256 eaf8151e5469621ff56cffed262d14c80be2f59116fedc516a328f7f58f4177a。
+- 台阶行：runInfoTextExact=... 之后追加 runInfoTextCanonical=<n>/<n>。
+
+### 负向对照
+
+- 十例矩阵全按预期；实现态 sha256 在对照前后一致；旧层在 8 个变异上保持 PASS，证明新层不是旧层的重复。
+- 初版正则 ` {5}.+?` 会把 6 空格中的第 6 个空格吞进测试名，仍 MATCH；改用 ` {5}\S(?:.*\S)?` 后才拒绝 6 空格与 `[FAIL]` 前双空格。
+
+### 残留限制
+
+- 只认证 xUnit 2.9.3 的已知 writer 外壳；其他 writer 的格式仍未覆盖。
+- 不比较 ErrorInfo Message/StackTrace 的内容。
+- 不改变基线 JSON 与 updater。
+
+### exact-head CI 验收
+
+- 代码 head 27ec4f5f7f8995899a5e4cc36998e2490abfdd0a：windows-ci 44530232205（push）success / 44530355825（pull_request）success；同 head Android CI 44530355822 = in_progress。
+## 6.36 第三十一层口径：失败日志条目与 Deployment 必须各归其主（W6-113aw）
+
+### 不变量
+
+| 判据 | 读取位置 | 失败方式 |
+| --- | --- | --- |
+| 所有 RunInfo 必须是唯一 ResultSummary/RunInfos 的直接子元素 | ResultSummary/RunInfos | RED |
+| RunInfo 出现在 Deployment、TestSettings 或其他位置 | 整棵 XML | RED |
+| 所有 Deployment 必须是唯一 TestSettings 的直接子元素 | TestSettings | RED |
+| 多余 Deployment 出现在 ResultSummary/RunInfos | 整棵 XML | RED |
+| 台阶行记录 runInfoBoundary=<direct>/<all> 与 deploymentBoundary=<direct>/<all> | ladder | 仅记录 |
+
+### 为什么前三十层看不见
+
+| 层 | 它读的 | 它读不到 |
+| --- | --- | --- |
+| 第 27 层 | ResultSummary/RunInfos 容器数量 | 容器外或嵌套的 RunInfo 元素 |
+| 第 30 层 | 唯一 RunInfos 的直接子 RunInfo 的 Text 外壳 | Deployment 内 / TestSettings 内的额外 RunInfo |
+| 全层 | — | Deployment 元素是否只有一个合法 owner |
+
+### 依据（EXECUTED）
+
+- 真实绿色语料 D:/mh-w6-r41/windows/artifacts/gate-corpus：新闸门 exit 0，两套件 runInfoBoundary=0/0、deploymentBoundary=1/1，combined tests=2077，只有基线增长 warning。
+- 真实失败语料 D:/mh-verify/r41-art/test-results/windows-tests.trx：runInfoAny=6 runInfoOwner=6，deploymentAny=1 deploymentOwner=1。
+- 七例矩阵：clean-green 与 fail-with-runinfo 均 OLD=0 NEW=0；5 个变异例均 OLD=0 NEW=1，且每例恰好 1 条 broken。
+
+### 数据源与规模
+
+- check-test-suite-baseline.ps1 138,932 → 141,834 B，2,383 → 2,423 行（+2,902 B，+40/-0 行），0 非 ASCII，sha256 16fcef0a631c44fa95179e42aa3c4900f01d50f60cb2af9033d03791544a53bf。
+- 台阶行：runInfoTextCanonical=... 之后追加 runInfoBoundary=<n>/<n>、deploymentBoundary=<n>/<n>。
+
+### 负向对照
+
+- 七例矩阵全按预期；实现态 sha256 在对照前后一致；旧层在 5 个变异上保持 PASS，证明新层不是旧层的重复。
+- 变异覆盖：RunInfo 放 Deployment、RunInfo 嵌套 RunInfo、RunInfo 放 TestSettings、Deployment 放 ResultSummary、Deployment 放 RunInfos。
+
+### 残留限制
+
+- 只认证每类节点的归属；不比较 RunInfo Text 与 ErrorInfo/StackTrace 的文本交叉引用。
+- 不改变基线 JSON 与 updater。
+- 不验证 Deployment 的 runDeploymentRoot 字段语义。
+
+### exact-head CI 验收
+
+- 代码 head 7e9cef7933bc105bc03a95ef978ea037148072f6：windows-ci 44541458120（push）success / 44541577847（pull_request）success；同 head Android CI 44541577966 = success。

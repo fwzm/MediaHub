@@ -58,6 +58,26 @@ class LocalSafProductionUiFlowTest {
             compose.waitUntil(15_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
             return compose.onAllNodes(matcher).onFirst()
         }
+
+        fun revealControl(
+            matcher: SemanticsMatcher,
+            attempts: Int = 6,
+            perTryMs: Long = 5_000,
+        ): SemanticsNodeInteraction {
+            // The player chrome auto-hides; tapping the surface toggles it back. A single
+            // 15s wait can expire while the controls stay hidden on a loaded emulator, so
+            // re-reveal the chrome and retry instead of failing on one window.
+            repeat(attempts) {
+                if (compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()) {
+                    return compose.onAllNodes(matcher).onFirst()
+                }
+                compose.onRoot().performTouchInput { click(center) }
+                runCatching {
+                    compose.waitUntil(perTryMs) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+                }
+            }
+            return waitNode(matcher)
+        }
         fun addFile(name: String, mime: String, bytes: ByteArray) {
             val uri = checkNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -129,8 +149,7 @@ class LocalSafProductionUiFlowTest {
         }
         fun leavePlayer() {
             val close = hasContentDescription(context.getString(com.mediahub.feature.player.R.string.player_close))
-            if (compose.onAllNodes(close).fetchSemanticsNodes().isEmpty()) compose.onRoot().performTouchInput { click(center) }
-            waitNode(close).performClick()
+            revealControl(close).performClick()
             waitNode(hasTestTag(DetailTestTags.PRIMARY_PLAY_ACTION))
         }
 
@@ -156,15 +175,13 @@ class LocalSafProductionUiFlowTest {
             waitNode(hasText("嵌套")).performClick()
             waitNode(hasText("电影 a+b%", substring = false)).performClick()
             waitNode(hasTestTag(DetailTestTags.PRIMARY_PLAY_ACTION)).performClick()
-            val info = hasText(context.getString(com.mediahub.feature.player.R.string.player_info_entry)) and hasClickAction()
-            if (compose.onAllNodes(info).fetchSemanticsNodes().isEmpty()) compose.onRoot().performTouchInput { click(center) }
-            waitNode(info).performClick()
+            val info = hasContentDescription(context.getString(com.mediahub.feature.player.R.string.player_info_entry_description)) and hasClickAction()
+            revealControl(info).performClick()
             waitNode(hasText("320×180", substring = true))
             assertTrue(device.takeScreenshot(java.io.File(context.filesDir, "saf-media3-info.png")))
             device.pressBack()
-            val subtitles = hasText(context.getString(com.mediahub.feature.player.R.string.player_subtitles)) and hasClickAction()
-            if (compose.onAllNodes(subtitles).fetchSemanticsNodes().isEmpty()) compose.onRoot().performTouchInput { click(center) }
-            waitNode(subtitles).performClick()
+            val subtitles = hasContentDescription(context.getString(com.mediahub.feature.player.R.string.player_subtitles_description)) and hasClickAction()
+            revealControl(subtitles).performClick()
             waitNode(hasText("电影 a+b%.zh", substring = true)).performScrollTo().performClick()
             waitNode(hasText(context.getString(com.mediahub.feature.player.R.string.player_subtitle_external_active)))
             device.pressBack()
