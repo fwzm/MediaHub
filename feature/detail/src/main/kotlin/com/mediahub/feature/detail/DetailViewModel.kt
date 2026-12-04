@@ -9,15 +9,19 @@ import com.mediahub.core.database.repository.ProgressStore
 import com.mediahub.core.database.repository.ServerStore
 import com.mediahub.core.logging.LogTag
 import com.mediahub.core.logging.Logger
+import com.mediahub.core.trakt.TraktRepository
 import com.mediahub.feature.detail.source.CanonicalSourceResolver
 import com.mediahub.feature.detail.source.SourceResolution
 import com.mediahub.feature.detail.version.shouldShowVersionPanel
 import com.mediahub.model.MediaDetail
 import com.mediahub.model.MediaItem
+import com.mediahub.model.MediaServer
 import com.mediahub.model.MediaType
 import com.mediahub.model.PageRequest
+import com.mediahub.model.ServerRefreshPolicy
 import com.mediahub.model.PlaybackLaunchSnapshot
 import com.mediahub.model.PlaybackProgress
+import com.mediahub.model.TraktResult
 import com.mediahub.provider.api.MediaProviderRegistry
 import com.mediahub.provider.api.ProviderException
 import com.mediahub.provider.api.ProviderHandle
@@ -42,6 +46,8 @@ class DetailViewModel @Inject constructor(
     private val registry: MediaProviderRegistry,
     private val sourceResolver: CanonicalSourceResolver,
     private val logger: Logger,
+    /** 条目 146：null = 未接线（测试/无 Trakt 环境）；未配置凭据时按钮整体隐藏。 */
+    private val traktRepository: TraktRepository? = null,
     private val userPreferencesRepository: UserPreferencesRepository,
     /**
      * 条目 72：本地进度回读。
@@ -74,6 +80,10 @@ class DetailViewModel @Inject constructor(
     private val _favoriteState = MutableStateFlow<FavoriteToggleState?>(null)
     val favoriteState: StateFlow<FavoriteToggleState?> = _favoriteState.asStateFlow()
 
+    /** 条目 146：Trakt 追更状态；null = 未配置/不适用（不渲染入口）。 */
+    private val _traktState = MutableStateFlow<TraktWatchlistUiState?>(null)
+    val traktState: StateFlow<TraktWatchlistUiState?> = _traktState.asStateFlow()
+
     /** 详情页选中的媒体版本（MediaSourceId）；null = 服务端默认版本（首项）。 */
     private val _selectedVersionId = MutableStateFlow<String?>(null)
     val selectedVersionId: StateFlow<String?> = _selectedVersionId.asStateFlow()
@@ -82,12 +92,16 @@ class DetailViewModel @Inject constructor(
     private var episodeJob: Job? = null
     private var sourceJob: Job? = null
 
+    /** 上次成功取得的源快照；用于识别会影响连接的配置变更。 */
+    private var lastLoadedServer: MediaServer? = null
+
     /** 首选音轨/字幕语言（清单 6）：null 字段 = 未设置，保持播放器既有默认策略。 */
     private val _trackLanguagePreferences = MutableStateFlow<TrackLanguagePreferences?>(null)
     val trackLanguagePreferences: StateFlow<TrackLanguagePreferences?> =
         _trackLanguagePreferences.asStateFlow()
 
     init {
+        observeServerChanges()
         load()
         viewModelScope.launch {
             userPreferencesRepository.flow.collect { prefs ->
@@ -95,6 +109,17 @@ class DetailViewModel @Inject constructor(
                     preferredAudioLanguage = prefs.preferredAudioLanguage,
                     preferredSubtitleLanguage = prefs.preferredSubtitleLanguage,
                 )
+            }
+        }
+    }
+
+    private fun observeServerChanges() {
+        viewModelScope.launch {
+            serverStore.observeServers().collect { servers ->
+                val current = servers.firstOrNull { it.id == serverId } ?: return@collect
+                if (ServerRefreshPolicy.requiresReload(lastLoadedServer, current)) {
+                    load()
+                }
             }
         }
     }
@@ -114,10 +139,12 @@ class DetailViewModel @Inject constructor(
     fun load() {
         _uiState.value = DetailUiState.Loading
         _favoriteState.value = null
+        _traktState.value = null
         viewModelScope.launch {
             try {
                 val server = serverStore.getServer(serverId)
                     ?: throw ProviderException.NotFound(serverId, "媒体源")
+                lastLoadedServer = server
                 val h = registry.create(server)
                     ?: throw ProviderException.NotYetImplemented(serverId, "该媒体源类型")
                 handle = h
@@ -134,6 +161,7 @@ class DetailViewModel @Inject constructor(
                     _favoriteState.value = FavoriteToggle.fromServerState(detail.item.id, detail.item.isFavorite)
                 }
                 startSourceResolution(detail.item)
+                refreshTraktWatchlist(detail.item)
 
                 // 仅 SERIES 类型加载季列表（复用 browse 链）
                 if (detail.item.type == MediaType.SERIES) {
@@ -279,6 +307,80 @@ class DetailViewModel @Inject constructor(
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 logger.w(LogTag.UI, "收藏切换失败 serverId=$serverId itemId=${current.itemId}", e)
                 _favoriteState.value = FavoriteToggle.failed(current, userMessage(e))
+            }
+        }
+    }
+
+    /**
+     * 条目 146：仅对"已配置 Trakt 的剧集"显示追更入口。
+     *
+     * 状态判定优先用本地追更表（标题 + 年份匹配），不额外消耗 Trakt 请求配额。
+     */
+    private fun refreshTraktWatchlist(item: MediaItem) {
+        val repository = traktRepository ?: return
+        if (item.type != MediaType.SERIES || !repository.isConfigured) return
+        viewModelScope.launch {
+            val tracked = runCatching { repository.trackedShows() }.getOrNull()
+                ?.firstOrNull { show ->
+                    show.title.equals(item.title, ignoreCase = true) &&
+                        (item.year == null || show.year == null || show.year == item.year)
+                }
+            _traktState.value = TraktWatchlistUiState(
+                isTracked = tracked != null,
+                traktId = tracked?.traktId,
+            )
+        }
+    }
+
+    /**
+     * 条目 146：加入/取消追更。
+     *
+     * 加入时先搜索 Trakt show id，再写 watchlist；失败只更新错误文案，不改动本地状态。
+     */
+    fun toggleTraktWatchlist() {
+        val repository = traktRepository ?: return
+        val current = _traktState.value ?: return
+        if (current.isUpdating) return
+        val item = (_uiState.value as? DetailUiState.Content)?.detail?.item ?: return
+        _traktState.value = current.copy(isUpdating = true, error = null)
+        viewModelScope.launch {
+            if (current.isTracked) {
+                val result = current.traktId?.let { repository.removeFromWatchlist(it) }
+                    ?: TraktResult.Success(Unit)
+                _traktState.value = when (result) {
+                    is TraktResult.Success -> TraktWatchlistUiState(isTracked = false)
+                    is TraktResult.Failure -> current.copy(isUpdating = false, error = result.message)
+                    TraktResult.NotConfigured -> current.copy(
+                        isUpdating = false,
+                        error = "未配置 Trakt 凭据",
+                    )
+                }
+                return@launch
+            }
+            when (val found = repository.searchShow(item.title, item.year)) {
+                is TraktResult.Success -> {
+                    val result = repository.addToWatchlist(found.value)
+                    _traktState.value = when (result) {
+                        is TraktResult.Success -> TraktWatchlistUiState(
+                            isTracked = true,
+                            traktId = found.value.traktId,
+                        )
+                        is TraktResult.Failure -> current.copy(
+                            isUpdating = false,
+                            error = result.message,
+                        )
+                        TraktResult.NotConfigured -> current.copy(
+                            isUpdating = false,
+                            error = "未配置 Trakt 凭据",
+                        )
+                    }
+                }
+                is TraktResult.Failure -> {
+                    _traktState.value = current.copy(isUpdating = false, error = found.message)
+                }
+                TraktResult.NotConfigured -> {
+                    _traktState.value = current.copy(isUpdating = false, error = "未配置 Trakt 凭据")
+                }
             }
         }
     }
