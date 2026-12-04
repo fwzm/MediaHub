@@ -149,6 +149,8 @@ data class PlayerCombinedState(
     /** G3：用户播放意图（缓冲时 isPlaying=false 但本字段仍为 true）。 */
     val playWhenReady: Boolean = false,
     val isEnded: Boolean = false,
+    /** 已缓冲到的位置（毫秒）；用于缓存命中时解释 0 B/s。 */
+    val bufferedPositionMs: Long = 0,
     /** 视频编码尺寸（0 = 未知）；用于按真实宽高比呈现首帧（条目 137）。 */
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
@@ -993,6 +995,7 @@ class PlayerViewModel @Inject constructor(
                 error = player.error,
                 playWhenReady = ready && player.playWhenReady,
                 isEnded = ready && player.isEnded,
+                bufferedPositionMs = player.bufferedPositionMs,
                 videoWidth = player.videoWidth,
                 videoHeight = player.videoHeight,
             )

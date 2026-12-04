@@ -156,7 +156,6 @@ fun PlayerRoute(
     val serverDisplayName by viewModel.serverDisplayName.collectAsStateWithLifecycle()
     val serverIcon by viewModel.serverIcon.collectAsStateWithLifecycle()
     val downloadSpeedBps by viewModel.engine.downloadSpeedBps.collectAsStateWithLifecycle()
-    val cacheReadSpeedBps by viewModel.engine.cacheReadSpeedBps.collectAsStateWithLifecycle()
     val isReadingFromCache by viewModel.engine.isReadingFromCache.collectAsStateWithLifecycle()
     val diagnostics by viewModel.diagnostics.collectAsStateWithLifecycle()
     val subtitleCues by viewModel.engine.subtitleCues.collectAsStateWithLifecycle()
@@ -664,7 +663,6 @@ fun PlayerRoute(
                         serverDisplayName = serverDisplayName,
                         serverIcon = serverIcon,
                         downloadSpeedBps = downloadSpeedBps,
-                        cacheReadSpeedBps = cacheReadSpeedBps,
                         isReadingFromCache = isReadingFromCache,
                         batteryLevel = batteryLevel,
                         diagnostics = diagnostics,
@@ -956,7 +954,6 @@ private fun PlayerControls(
     serverDisplayName: String?,
     serverIcon: String?,
     downloadSpeedBps: Long,
-    cacheReadSpeedBps: Long,
     isReadingFromCache: Boolean,
     batteryLevel: Int?,
     diagnostics: PlaybackDiagnosticsState?,
@@ -997,10 +994,20 @@ private fun PlayerControls(
         disabledInactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
         disabledInactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
     )
+    val speedStatus = PlaybackSpeedPolicy.status(
+        bytesPerSecond = downloadSpeedBps,
+        isReadingFromCache = isReadingFromCache,
+        isBuffering = state.isBuffering,
+        positionMs = state.positionMs,
+        bufferedPositionMs = state.bufferedPositionMs,
+        playWhenReady = state.playWhenReady,
+        isEnded = state.isEnded,
+    )
     val showBufferingIndicator by produceState(
         initialValue = false,
         state.isBuffering,
         isReadingFromCache,
+        speedStatus,
     ) {
         value = false
         if (state.isBuffering) {
@@ -1009,7 +1016,7 @@ private fun PlayerControls(
                 isBuffering = state.isBuffering,
                 isReadingFromCache = isReadingFromCache,
                 bufferingAgeMs = BufferingIndicatorPolicy.GRACE_MS,
-            )
+            ) && PlaybackSpeedPolicy.shouldShowBufferingIndicator(state.isBuffering, speedStatus)
         }
     }
     BoxWithConstraints(modifier = modifier.testTag(PlayerVisualTestTags.PLAYER_CONTROLS)) {
@@ -1161,7 +1168,7 @@ private fun PlayerControls(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = formatSpeed(downloadSpeedBps, cacheReadSpeedBps),
+                            text = formatSpeed(downloadSpeedBps, speedStatus),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -1411,20 +1418,19 @@ private fun formatTime(ms: Long): String {
 }
 
 @Composable
-private fun formatSpeed(bytesPerSecond: Long, cacheReadBps: Long = 0L): String {
-    if (bytesPerSecond <= 0) {
-        // 条目 19：缓存命中 seek 时网络速度为 0，但内容来自本地缓存，不应显示「未知」。
-        return if (cacheReadBps > 0) {
-            stringResource(R.string.player_download_speed_cache)
-        } else {
-            stringResource(R.string.player_download_speed_unknown)
+private fun formatSpeed(bytesPerSecond: Long, status: PlaybackSpeedStatus): String {
+    return when (PlaybackSpeedPolicy.labelKind(bytesPerSecond, status)) {
+        PlaybackSpeedLabel.RATE -> {
+            val kb = bytesPerSecond / 1024.0
+            if (kb < 1024) {
+                stringResource(R.string.player_download_speed_kb, kb)
+            } else {
+                stringResource(R.string.player_download_speed_mb, kb / 1024.0)
+            }
         }
-    }
-    val kb = bytesPerSecond / 1024.0
-    return if (kb < 1024) {
-        stringResource(R.string.player_download_speed_kb, kb)
-    } else {
-        stringResource(R.string.player_download_speed_mb, kb / 1024.0)
+        PlaybackSpeedLabel.CACHED -> stringResource(R.string.player_download_speed_cached)
+        PlaybackSpeedLabel.BUFFERING -> stringResource(R.string.player_download_speed_buffering)
+        PlaybackSpeedLabel.UNKNOWN -> stringResource(R.string.player_download_speed_unknown)
     }
 }
 
