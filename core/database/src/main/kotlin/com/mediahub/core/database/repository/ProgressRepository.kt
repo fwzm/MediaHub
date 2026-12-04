@@ -28,6 +28,11 @@ class ProgressRepository @Inject constructor(
     override suspend fun getResume(serverId: String, itemId: String): Long? =
         dao.get(serverId, itemId)?.positionMs
 
+    override suspend fun get(serverId: String, itemId: String): PlaybackProgress? =
+        dao.get(serverId, itemId)?.toDomain()
+
+    override suspend fun clearAll(): Int = dao.deleteAll()
+
     suspend fun clear(serverId: String, itemId: String) {
         dao.delete(serverId, itemId)
     }
@@ -39,5 +44,16 @@ class ProgressRepository @Inject constructor(
 
     suspend fun cleanupOlderThan(beforeEpochMs: Long) {
         dao.deleteOlderThan(beforeEpochMs)
+    }
+
+    /**
+     * 按保留窗口清理本地进度（#103 部分）。返回被删除的记录数。
+     */
+    suspend fun applyRetention(
+        nowEpochMs: Long,
+        retentionDays: Int = ProgressRetentionPolicy.DEFAULT_RETENTION_DAYS,
+    ): Int {
+        val cutoff = ProgressRetentionPolicy.cutoffEpochMs(nowEpochMs, retentionDays)
+        return dao.deleteOlderThan(cutoff)
     }
 }

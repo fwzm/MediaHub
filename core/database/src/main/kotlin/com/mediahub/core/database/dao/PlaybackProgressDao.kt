@@ -21,8 +21,17 @@ interface PlaybackProgressDao {
     @Query("DELETE FROM playback_progress WHERE serverId = :serverId AND itemId = :itemId")
     suspend fun delete(serverId: String, itemId: String)
 
-    @Query("DELETE FROM playback_progress WHERE updatedAtEpochMs < :beforeEpochMs")
-    suspend fun deleteOlderThan(beforeEpochMs: Long)
+    // updatedAtEpochMs <= 0 表示时间戳缺失（旧数据/迁移数据），不能当作"极旧"记录删除。
+    @Query("DELETE FROM playback_progress WHERE updatedAtEpochMs > 0 AND updatedAtEpochMs < :beforeEpochMs")
+    suspend fun deleteOlderThan(beforeEpochMs: Long): Int
+
+    /**
+     * 条目 63：清空全部播放记录。
+     *
+     * 用 DELETE 而非 DROP/重建：空表时返回 0 且不抛错，天然幂等。
+     */
+    @Query("DELETE FROM playback_progress")
+    suspend fun deleteAll(): Int
 
     @Query("DELETE FROM playback_progress WHERE serverId = :serverId")
     suspend fun deleteByServer(serverId: String)

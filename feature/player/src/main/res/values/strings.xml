@@ -2,6 +2,9 @@
 <resources>
     <string name="player_visual_effects_entry">视觉效果</string>
     <string name="player_visual_effects_entry_description">打开视觉效果设置</string>
+    <string name="player_info_entry_description">打开播放信息</string>
+    <string name="player_audio_tracks_description">打开音轨选择</string>
+    <string name="player_subtitles_description">打开字幕选择</string>
     <string name="player_switching_engine">正在切换兼容播放模式…</string>
     <string name="player_retry">重试</string>
     <string name="player_back">返回</string>
@@ -12,6 +15,8 @@
     <string name="player_audio_unsupported_codec">未检测到音频输出（音轨 %1$s），该格式可能不被当前设备支持，可尝试其他音轨</string>
     <string name="player_audio_tracks">音轨</string>
     <string name="player_subtitles">字幕</string>
+    <string name="player_versions">版本</string>
+    <string name="player_versions_empty">当前媒体只有一个版本</string>
     <string name="player_diagnostic_http">HTTP %1$d</string>
     <string name="player_diagnostic_first_byte">首包 %1$d 毫秒</string>
     <string name="player_diagnostic_buffered">缓冲 %1$d 秒</string>
@@ -21,6 +26,10 @@
     <string name="player_pause">暂停</string>
     <string name="player_play">播放</string>
     <string name="player_playback_speed">%1$.2f×</string>
+    <string name="player_aspect_fit">自适应</string>
+    <string name="player_aspect_crop">填满</string>
+    <string name="player_aspect_16_9">16:9</string>
+    <string name="player_aspect_4_3">4:3</string>
     <string name="player_gesture_seek">%1$s → %2$s</string>
     <string name="player_gesture_rewinding">↺ %1$.2f× 快退中</string>
     <string name="player_gesture_speed">%1$.2f× 倍速中</string>
@@ -28,6 +37,7 @@
     <string name="player_volume">音量</string>
     <string name="player_level_percent">%1$d%%</string>
     <string name="player_download_speed_unknown">--</string>
+    <string name="player_download_speed_cache">本地缓存</string>
     <string name="player_download_speed_kb">%1$.0f KB/s</string>
     <string name="player_download_speed_mb">%1$.1f MB/s</string>
     <string name="player_audio_mono">单声道</string>
@@ -94,6 +104,13 @@
     <string name="player_info_bitrate_cap">码率上限</string>
     <string name="player_info_actual_engine">实际内核</string>
     <string name="player_info_actual_decoder">实际解码器</string>
+    <string name="player_info_actual_renderer">实际渲染器</string>
+    <string name="player_info_actual_container">实际封装</string>
+    <string name="player_info_actual_video_codec">实际视频编码</string>
+    <string name="player_info_actual_audio_codec">实际音频编码</string>
+    <string name="player_info_actual_bitrate">实际码率</string>
+    <string name="player_info_actual_frame_rate">实际帧率</string>
+    <string name="player_info_hwdec_backend">硬解后端</string>
     <string name="player_info_actual_resolution">实际分辨率</string>
     <string name="player_info_audio_output">当前音轨格式</string>
     <string name="player_info_audio_track_count">音轨</string>
@@ -112,4 +129,26 @@
     <string name="player_info_hdr10_plus" translatable="false">HDR10+</string>
     <string name="player_info_hlg" translatable="false">HLG</string>
     <string name="player_info_dolby_vision" translatable="false">Dolby Vision</string>
+    <string name="player_danmaku">弹幕</string>
+    <string name="player_danmaku_entry_description">打开弹幕设置</string>
+    <string name="player_danmaku_count">%1$s</string>
+    <string name="player_danmaku_enable">显示弹幕</string>
+    <string name="player_danmaku_online">在线弹幕（DanDanPlay）</string>
+    <string name="player_danmaku_opacity">透明度 %1$d%%</string>
+    <string name="player_danmaku_stroke">描边 %1$.1f dp</string>
+    <string name="player_danmaku_loaded">已加载 %1$s 条</string>
+    <string name="player_danmaku_source">来源：%1$s</string>
+    <string name="player_danmaku_loading">正在加载弹幕…</string>
+    <string name="player_danmaku_search_hint">搜索番剧以匹配弹幕</string>
+    <string name="player_danmaku_search_action">搜索</string>
+    <string name="player_danmaku_search_empty">没有匹配的剧集</string>
+    <string name="player_danmaku_search_result">%1$s · %2$s</string>
+    <string name="player_danmaku_input_hint">发一条弹幕…</string>
+    <string name="player_danmaku_send">发送</string>
+    <string name="player_danmaku_send_empty">弹幕内容不能为空</string>
+    <string name="player_danmaku_send_too_long">弹幕最多 %1$d 个字</string>
+    <string name="player_danmaku_disabled">弹幕已关闭</string>
+    <string name="player_danmaku_local_source">本地</string>
+    <string name="player_danmaku_refresh">重新拉取</string>
+    <string name="player_zoom_reset">还原画面</string>
 </resources>

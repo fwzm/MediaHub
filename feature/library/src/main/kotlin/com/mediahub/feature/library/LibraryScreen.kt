@@ -3,6 +3,7 @@ package com.mediahub.feature.library
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -56,17 +58,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mediahub.core.ui.MediaHubAccentLine
 import com.mediahub.core.ui.MediaHubCard
 import com.mediahub.core.ui.MediaHubStatus
 import com.mediahub.core.ui.PosterImage
+import com.mediahub.core.ui.PosterLayoutPolicy
 import com.mediahub.core.ui.ThumbImage
+import com.mediahub.core.ui.theme.MediaHubSpacing
+import com.mediahub.provider.api.ProviderErrorText
 import com.mediahub.model.MediaFilter
 import com.mediahub.model.MediaFilterField
 import com.mediahub.model.MediaItem
@@ -145,18 +150,15 @@ fun LibraryContent(
         topBar = {
             TopAppBar(
                 title = {
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(
-                            text = when (val s = state) {
-                                is LibraryUiState.Content -> s.libraryName
-                                else -> fallbackName.ifBlank { "媒体库" }
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        MediaHubAccentLine()
-                    }
+                    Text(
+                        text = when (val s = state) {
+                            is LibraryUiState.Content -> s.libraryName
+                            else -> fallbackName.ifBlank { "媒体库" }
+                        },
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -218,7 +220,7 @@ fun LibraryContent(
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().padding(padding),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        contentPadding = PaddingValues(horizontal = MediaHubSpacing.l, vertical = MediaHubSpacing.m),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(s.libraries, key = { it.id }) { library ->
@@ -235,7 +237,13 @@ fun LibraryContent(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     MediaHubStatus(
                         title = "媒体库暂时无法载入",
-                        message = s.message,
+                        // 审计条目 83：按结构化错误码给出准确文案（403≠密码错误）；
+                        // 本地目录授权失败保留其专属文案。
+                        message = if (s.reauthorizeDirectory || s.errorCode == null) {
+                            s.message
+                        } else {
+                            ProviderErrorText.fromCode(s.errorCode, s.httpStatus)
+                        },
                         icon = Icons.Default.Refresh,
                         retryLabel = "重试",
                         onRetry = onRefresh,
@@ -259,80 +267,85 @@ fun LibraryContent(
                         )
                     }
                 } else {
-                    val gridState = rememberLazyGridState()
-                    val currentContent by rememberUpdatedState(s)
-                    LaunchedEffect(Unit) {
-                        snapshotFlow {
-                            val c = currentContent
-                            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@snapshotFlow false
-                            val totalItems = gridState.layoutInfo.totalItemsCount
-                            lastVisible >= totalItems - 3 && c.hasMore && !c.isLoadingMore && c.loadMoreError == null
-                        }.distinctUntilChanged().collect { shouldLoad ->
-                            if (shouldLoad) onLoadMore()
-                        }
-                    }
-
-                    LazyVerticalGrid(
-                        state = gridState,
-                        columns = GridCells.Fixed(3),
+                    BoxWithConstraints(
                         modifier = Modifier.fillMaxSize().padding(padding),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        if (s.canGoUp) {
-                            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(3) }) {
-                                TextButton(onClick = onGoToParent, modifier = Modifier.fillMaxWidth()) {
-                                    Text("⬆ 返回上级")
-                                }
+                        val columns = LibraryGridPolicy.columnsForWidth(maxWidth.value.toInt())
+                        val gridState = rememberLazyGridState()
+                        val currentContent by rememberUpdatedState(s)
+                        LaunchedEffect(Unit) {
+                            snapshotFlow {
+                                val c = currentContent
+                                val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@snapshotFlow false
+                                val totalItems = gridState.layoutInfo.totalItemsCount
+                                lastVisible >= totalItems - 3 && c.hasMore && !c.isLoadingMore && c.loadMoreError == null
+                            }.distinctUntilChanged().collect { shouldLoad ->
+                                if (shouldLoad) onLoadMore()
                             }
                         }
-                        if (shouldPreserveProviderOrder(s.sort)) {
-                            gridItems(
-                                s.items,
-                                key = { it.id },
-                                span = { item ->
-                                    if (item.type == MediaType.FOLDER) {
-                                        androidx.compose.foundation.lazy.grid.GridItemSpan(3)
-                                    } else {
-                                        androidx.compose.foundation.lazy.grid.GridItemSpan(1)
+
+                        LazyVerticalGrid(
+                            state = gridState,
+                            columns = GridCells.Fixed(columns),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = MediaHubSpacing.l, vertical = MediaHubSpacing.m),
+                            horizontalArrangement = Arrangement.spacedBy(MediaHubSpacing.m),
+                            verticalArrangement = Arrangement.spacedBy(MediaHubSpacing.m),
+                        ) {
+                            if (s.canGoUp) {
+                                item(span = { GridItemSpan(columns) }) {
+                                    TextButton(onClick = onGoToParent, modifier = Modifier.fillMaxWidth()) {
+                                        Text("⬆ 返回上级")
                                     }
-                                },
-                            ) { item ->
-                                if (item.type == MediaType.FOLDER) {
-                                    FolderRow(item = item, onClick = { onOpenFolder(item) })
-                                } else {
+                                }
+                            }
+                            if (shouldPreserveProviderOrder(s.sort)) {
+                                gridItems(
+                                    s.items,
+                                    key = { it.id },
+                                    span = { item ->
+                                        if (item.type == MediaType.FOLDER) {
+                                            GridItemSpan(columns)
+                                        } else {
+                                            GridItemSpan(1)
+                                        }
+                                    },
+                                ) { item ->
+                                    if (item.type == MediaType.FOLDER) {
+                                        FolderRow(item = item, onClick = { onOpenFolder(item) })
+                                    } else {
+                                        PosterCell(item = item, onClick = { onLibraryItemClick(item, onOpenFolder, onOpenItem) })
+                                    }
+                                }
+                            } else {
+                                val folders = s.items.filter { it.type == MediaType.FOLDER }
+                                val mediaItems = s.items.filter { it.type != MediaType.FOLDER }
+                                folders.forEach { folder ->
+                                    item(span = { GridItemSpan(columns) }) {
+                                        FolderRow(item = folder, onClick = { onOpenFolder(folder) })
+                                    }
+                                }
+                                gridItems(mediaItems, key = { it.id }) { item ->
                                     PosterCell(item = item, onClick = { onLibraryItemClick(item, onOpenFolder, onOpenItem) })
                                 }
                             }
-                        } else {
-                            val folders = s.items.filter { it.type == MediaType.FOLDER }
-                            val mediaItems = s.items.filter { it.type != MediaType.FOLDER }
-                            folders.forEach { folder ->
-                                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(3) }) {
-                                    FolderRow(item = folder, onClick = { onOpenFolder(folder) })
+                            if (s.isLoadingMore) {
+                                item(span = { GridItemSpan(columns) }) {
+                                    Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator(strokeWidth = 2.dp)
+                                    }
                                 }
                             }
-                            gridItems(mediaItems, key = { it.id }) { item ->
-                                PosterCell(item = item, onClick = { onLibraryItemClick(item, onOpenFolder, onOpenItem) })
-                            }
-                        }
-                        if (s.isLoadingMore) {
-                            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(3) }) {
-                                Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(strokeWidth = 2.dp)
+                            if (s.loadMoreError != null) {
+                                item(span = { GridItemSpan(columns) }) {
+                                    MediaHubStatus(
+                                        title = "更多内容载入失败",
+                                        message = s.loadMoreError,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        retryLabel = "加载更多",
+                                        onRetry = onLoadMore,
+                                    )
                                 }
-                            }
-                        }
-                        if (s.loadMoreError != null) {
-                            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(3) }) {
-                                MediaHubStatus(
-                                    title = "更多内容载入失败",
-                                    message = s.loadMoreError,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    retryLabel = "加载更多",
-                                    onRetry = onLoadMore,
-                                )
                             }
                         }
                     }
@@ -516,7 +529,7 @@ private fun LibraryRow(library: MediaLibrary, onClick: () -> Unit) {
     MediaHubCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 20.dp),
+        contentPadding = PaddingValues(horizontal = MediaHubSpacing.l, vertical = MediaHubSpacing.l),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -579,6 +592,7 @@ private fun FolderRow(item: MediaItem, onClick: () -> Unit) {
  */
 @Composable
 private fun PosterCell(item: MediaItem, onClick: () -> Unit) {
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val isThumbShape = item.type == MediaType.EPISODE || item.type == MediaType.VIDEO
     MediaHubCard(
         modifier = Modifier.fillMaxWidth(),
@@ -597,6 +611,7 @@ private fun PosterCell(item: MediaItem, onClick: () -> Unit) {
                     url = item.posterUrl,
                     contentDescription = item.title,
                     modifier = Modifier.fillMaxWidth(),
+                    aspectRatio = PosterLayoutPolicy.posterAspectRatio(screenWidthDp),
                 )
             }
             Text(
