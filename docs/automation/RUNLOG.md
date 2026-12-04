@@ -1173,3 +1173,298 @@
 ### 边界
 
 - 只钉 TRX 结构；Windows GUI、两机 W6 同步 NOT_RUN；基线 JSON 未刷新（1973 > 1959 仅 warning）。
+## Round 51（W6-113ax，2026-11-19）：Windows 套件基线刷新到 1973
+
+### 动机
+
+- `windows/tools/test-suite-baseline.json` 仍停留在 `1959` 项，而 `D:/mh-w6-r41/windows/artifacts/gate-corpus` 的真实绿色语料已经是 `1973` 项（`MediaHub.Tests` 1973 + `MediaHub.WebDav.Tests` 104）。
+- 旧基线让闸门每次输出 4 条增长 warning（total 1973>1959、两个新类、4 个新方法、Passed +14）；warning 长期存在会掩盖真正的新增测试，也无法在基线层钉住这些新测试。
+
+### 变更（数据-only，不修改闸门逻辑）
+
+- 只更新 `windows/tools/test-suite-baseline.json`：`1959 → 1973`，新增 `MediaHub.Tests.ArtworkDiskCacheTests`（10 个方法/10 个 case）与 `MediaHub.Tests.MpvSubtitleStyleTests`（2 个方法/2 个 case），`MediaHub.Tests.PlaylistStoreTests` 增加 `ReorderItemsPersistsACompleteNewOrder`、`ReorderItemsRejectsAnythingThatIsNotAPermutation` 两个方法（各 1 case）；`outcomes.Passed` 同步 1959 → 1973。
+- `check-test-suite-baseline.ps1` 未改（第 31 层 sha256 `16fcef0a631c44fa95179e42aa3c4900f01d50f60cb2af9033d03791544a53bf`）。基线文件旧 165,251 B / sha256 `99c754ad88ba61aedb3b1dac7aa88cf6381c0ec9217b29b55b6767d0e02b9e13`；新 166,328 B / sha256 `0622d04fc6edc169c1b9103a0436a707fcaa6c6d8d3c6885bb9d349dad2a0cc8`。
+
+### 验证（EXECUTED）
+
+- 旧基线跑 gate-corpus：exit 0，`::warning::` 共 5 条（1 条虚拟列表提示 + 4 条基线增长提示：`total 1973 > 1959`、两个新类、4 个新方法、`Passed +14`）；日志 `D:/mh-verify/r52/gate-old-baseline.log`。
+- 新基线跑同一 gate-corpus：exit 0，`::warning::` 只剩 1 条虚拟列表提示；`MediaHub.Tests total=1973 baseline=1973`、`classes=115 baseline=class table 115 entries`、`methods=1656 baseline=method table 1656 methods`、`combined tests=2077`；日志 `D:/mh-verify/r52/gate-new-baseline.log`。
+- 额外自洽反例（EXECUTED）：把新基线复制为 `D:/mh-verify/r52/baseline-1974.json` 只改 `expected` 为 1974（outcome 表仍 1973），闸门 exit 1，错误为 `outcome table adds up to 1973 but expected is 1974`；证明基线字段必须与结果表自洽。
+- `git diff --stat`：1 file changed / 23 insertions / 3 deletions；`git diff --check` 干净；JSON 可被闸门正常读取。
+
+### 提交与 exact-head CI
+
+- 代码提交：`cc0575a7a6a33963c82f0ed2a2ff44d72d8cde8a`（`chore(windows): refresh the test-suite baseline to 1973 (W6-113ax)`）。
+- 代码 head windows-ci `44556355724`（push）`success`、`44556498755`（pull_request）`success`；Android CI `44556499067` `success`。
+
+### 锁与边界
+
+- 本轮 run-id `w6-113-round12-20261119`，8 把锁（3 remote-ref + 5 worktree，含 worktree:D:/mh-w6-r41）；收尾 `release-plan`，status count=0。
+- Windows GUI `GUI_UNVERIFIED`、两机 `NOT_RUN`；`W6-P1-E2E` 仍 `BLOCKED`（维护者 >=1200s 空闲窗口 + 真机）；`PR #39` 正文归档改写 `NOT_RUN`；未 merge/close/mark-ready、未写 main、未 force push。
+## Round 52（W6-113ay，2026-11-19）：失败日志时间戳必须落在它命名的结果行上
+
+### 动机
+
+- 第 29/30 层只校验 `RunInfo` 的 Text 是否 canonical 且是否精确命名一个 Failed/Error 行；第 31 层再校验 `RunInfo` 必须直接位于唯一 `ResultSummary/RunInfos` 下。它们都没有检查 `RunInfo/@timestamp` 是否属于它命名的那一行。
+- 因此，把 `RunInfo` 的 timestamp 从另一个失败行或另一次运行整体搬来，只要名字、机器、outcome 与整个 run 的 Times 窗口仍自洽，旧闸门仍会通过，而失败日志会指向错误的执行时刻。
+
+### 变更
+
+- `windows/tools/check-test-suite-baseline.ps1`：新增 `$failedRowSpans`（Failed/Error 行 `testName -> Start/End`）；按第 30 层 canonical 正则提取 RunInfo 名称；要求 `timestamp >= row.startTime - 1s` 且 `<= row.endTime + 5s`；新增台阶行 `runInfoRowClock=<bound>/<items>`；失败前缀 `the RunInfo row clock in ...`。
+- 文件 2,423 → 2,474 行、141,834 → 145,306 B，纯 ASCII、无 BOM/CRLF，sha256 `be0627691778cc7867ca1052ea6471cbd4e7554121b114e96cf1c3ecb3421daa`；`git diff --stat` 1 file changed / 51 insertions / 0 deletions；双 shell PARSE-OK。
+- 5 s 上界来自真实 xUnit 2.9.3 写入器：真实失败 TRX 的 6 个 RunInfo timestamp 都在具名行 end 之后 13–97 ms，而不是行内。
+
+### 验证（EXECUTED）
+
+- 真实绿色语料 `D:/mh-w6-r41/windows/artifacts/gate-corpus`（1973 windows + 104 webdav）：exit 0；两套件 `runInfoRowClock=0/0`、`runInfoTextCanonical=0/0`；`combined tests=2077`；仅既有虚拟列表提示；日志 `D:/mh-verify/r53/gate-real-r53.log`。
+- 真实失败 TRX `D:/mh-verify/r41-art/test-results/windows-tests.trx`（total=767，failed=6）：`runInfoRowClock=6/6`、`runInfoTextCanonical=6/6`；唯一失败为 `6 test(s) failed`，新闸门未误杀真实失败日志；日志 `D:/mh-verify/r53/gate-real-failing-r53.log`。
+- 负向矩阵（old=第 31 层 / new=第 32 层）：clean-green 与 fail-with-runinfo 均 OLD=0/NEW=0；`runinfo-row-time-after`（最早结束行 + runFinish，约 end+7.47 s）与 `runinfo-row-time-before`（最晚开始行 + runStart，约 start−8.47 s）均 OLD=0/NEW=1；`oldAllZero=true`、`eachRedExactlyOneClockRow=true`；结果 `D:/mh-verify/r53/results-all.json`。
+
+### 提交与 exact-head CI
+
+- 代码提交：`92a0bf1eac2247f18872fcdcd5c8907e93c6bf37`（`ci(windows): a failure log timestamp must sit on its own row (W6-113ay)`）。
+- 代码 head windows-ci `44572615891`（push）`success`、`44572841414`（pull_request）`success`；Android CI `44572841276` `success`。
+
+### 锁与边界
+
+- 本轮 run-id `w6-113-round13-20261119`，8 把锁（3 remote-ref + 5 worktree，含 worktree:D:/mh-w6-r41）；收尾 `release-plan`，status count=0。
+- Windows GUI `GUI_UNVERIFIED`、真机与两机 `NOT_RUN`；W6-P1-E2E 仍 `BLOCKED`（维护者 ≥1200 s 空闲窗口 + 真机）；PR #39 正文归档改写 `NOT_RUN`；Draft，`G7 = DO_NOT_MERGE`。
+## Round 53（W6-113az，2026-11-19）：失败日志必须按运行顺序读取
+
+### 动机
+
+- 第 32 层的 row-clock 检查只逐项判断“这条 `RunInfo` 的 timestamp 是否落在它命名的 Failed/Error 行时间窗内”。因此交换两条 `RunInfo`、或只改一条 canonical Text 里的 `[xUnit.net hh:mm:ss.ff]` 时钟，仍可让名称、机器、outcome、行窗与 canonical 外壳全部通过，而失败日志已经不再按运行顺序阅读。
+- 真实 xUnit 2.9.3 的失败日志按运行时间递增写出；把两条失败日志对调或改一条时钟，属于手工合并/补丁痕迹，现有各层都看不见。
+
+### 变更
+
+- `windows/tools/check-test-suite-baseline.ps1`：复用 canonical 正则捕获 `clock` 字段，用 `[TimeSpan]::TryParseExact($clockText,'hh\:mm\:ss\.ff',[CultureInfo]::InvariantCulture,[TimeSpanStyles]::None,[ref]$clock)` 解析；逐项比较前一 `$previousRunInfoClock` / `$previousRunInfoStamp`，新增 `$runInfoChronologyBound` 与 `$runInfoChronologyProblems`，throw 前缀 `the RunInfo chronology in ...`；台阶行新增 `runInfoChronology=<bound>/<items>`，错误消息内携带 `(runInfoChronology=bound/items)` 便于负向矩阵精确判红。
+- 文件 2,474 → 2,532 行、145,306 → 149,280 B，纯 ASCII、无 BOM/CRLF，sha256 `dec21a2517990e2061aee403916e59ed6817b3e1590356d2337e50756df99096`；`git diff --stat` 1 file changed / 58 insertions / 0 deletions；双 shell PARSE-OK（pwsh 7.6.10 与 Windows PowerShell 5.1.26100.10003）。
+
+### 验证（EXECUTED）
+
+- 真实绿色语料 `D:/mh-w6-r41/windows/artifacts/gate-corpus`（1973 windows + 104 webdav）：exit 0；两套件 `runInfoChronology=0/0`、`runInfoRowClock=0/0`、`runInfoTextCanonical=0/0`；`combined tests=2077`；仅既有虚拟列表提示，基线 JSON 未改；日志 `D:/mh-verify/r54/gate-real-r54-final.log`。
+- 真实失败 TRX `D:/mh-verify/r53/real-trx`（total=767，failed=6）：exit 1；`runInfoBoundary=6/6`、`runInfoTextCanonical=6/6`、`runInfoRowClock=6/6`、`runInfoChronology=6/6`；唯一 throw 为末尾 `MediaHub.Tests: 6 test(s) failed`，新闸门未误杀真实失败日志；日志 `D:/mh-verify/r54/gate-real-failing-r54-final.log`。
+- 旧/新负向矩阵（old=第 32 层 `D:/mh-verify/r54/gate-prev.ps1`，new=第 33 层）：clean-green、fail-with-runinfo、clean-two-errors 均 OLD=0/NEW=0（clean-two new `runInfoChronology=2/2`）；bad-clock、bad-order、bad-timestamp 均 OLD=0/NEW=1，new `runInfoChronology=1/2`、`chronologyProblems=1`；`oldAllZero=true`；结果 `D:/mh-verify/r54/results-all.json`。
+- 夹具构造踩坑：首版用 `indexOf('<UnitTestResult ', indexOf(rowToken)-5000)` 选错了结果行，造成 `ResumeFloorClientViewTests reports Error with no ErrorInfo` 与 `SourceSyncSessionBaselineTests reports Passed while carrying failure evidence`；改为 `lastIndexOf('<UnitTestResult ', tokenAt)` 后修正。clean-two 原 RunInfo 时钟从 0.00 改为 4.44，顺序为 1.82 → 4.44。
+
+### 提交与 exact-head CI
+
+- 代码提交：`e9ba2f5fcd420f091c6854e91277e2d6bafa67b2`（`ci(windows): a failure log must read in the order it ran (W6-113az)`）。
+- 代码 head windows-ci `44590929480`（push）`success`、`44591032497`（pull_request）`success`；Android CI `44591032591` `success`。
+
+### 锁与边界
+
+- 本轮 run-id `w6-113-round14-20261119`，8 把锁（3 remote-ref + 5 worktree，含 worktree:D:/mh-w6-r41）；收尾 `release-plan`，status count=0。
+- Windows GUI `GUI_UNVERIFIED`、真机与两机 `NOT_RUN`；W6-P1-E2E 仍 `BLOCKED`（维护者 ≥1200 s 空闲窗口 + 真机）；PR #39 正文归档改写 `NOT_RUN`；Draft，`G7 = DO_NOT_MERGE`。
+## Round 54（W6-113ba，2026-11-19）：phase 账本必须读自己的时钟
+
+### 动机
+
+- 第 24 层加入的 StdOut phase 账本只检查四个阶段行（`Discovering` → `Discovered` → `Starting` → `Finished`）的名称、出现次数与相对位置，**完全不读每行前的 `[xUnit.net hh:mm:ss.ff]` 时钟**。
+- 因此把 `Discovered` 行从 `00:00:00.29` 改成 `00:00:00.03`，或把 `Finished` 从 `00:00:07.88` 改成 `00:00:01.00`，甚至把最后一条 RunInfo 的 canonical Text 时钟从 `4.44` 改成 `9.99`（其 `@timestamp` 仍在具名行的时间窗内），phase 名称/位置、RunInfo 名称/机器/outcome/行窗/时序都能继续通过。
+- 真实绿色语料与真实失败 TRX 的四个 phase 时钟均递增（gate-corpus windows `.11→.29→.46→7.88`、webdav `.12→.17→.19→4.69`；真实失败 TRX `.12→.28→.42→7.33`，最后 RunInfo Text `2.12 < Finished 7.33`），所以“phase 时钟必须递增且 `Finished` 不早于最后一条失败日志时钟”是真实 xUnit 输出本来满足、而现有闸门看不见的结构事实。
+
+### 变更
+
+- `windows/tools/check-test-suite-baseline.ps1`：在原 `$summaryPhaseOrdered` 计算之后、原 phase throw 之前插入独立的 phase clock 账本，不修改原 `phaseLedger` 检查。
+- 每个 phase 行用锚定正则匹配 `[xUnit.net hh:mm:ss.ff]` 与阶段名/套件名，`[TimeSpan]::TryParseExact($phaseClockText, 'hh\:mm\:ss\.ff', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.TimeSpanStyles]::None, [ref]$phaseClock)` 解析；要求每个 phase 恰好一行、四个时钟非递减、`Finished` 不早于最后一条 RunInfo 的 canonical Text 时钟（`$previousRunInfoClock` 来自第 33 层 chronology 块）。
+- 新增 `$summaryPhaseClockProblems`、`$summaryPhaseClockFound`、`$summaryPhaseClockOrdered`、`$summaryFinishedAfterRunInfo`、`$summaryPhaseFinishedClock`、`$summaryPhaseFinishedClockText`、`$previousPhaseClock`/`$previousPhaseClockText`；throw 前缀 `the StdOut phase clock ledger in ...`，消息携带 `(phaseClock=N/4 ordered=0|1 finishedAfterRunInfo=0|1)`。
+- 台阶行新增 `phaseClock=<found>/4 ordered=<0|1> finishedAfterRunInfo=<0|1>`；原有 `phaseLedger=<found>/4 ordered=<0|1>` 保持原样。文件 2,532 → 2,613 行、149,280 → 154,515 B，`git diff --stat` 1 file changed / 81 insertions / 0 deletions，sha256 `e960021ab6dd3ec410457ad0ace976a301b0a4e883ee914ae455cac250634d01`；纯 ASCII、无 BOM/CRLF；pwsh 7.6.10 与 Windows PowerShell 5.1.26100.10003 双 PARSE-OK。
+
+### 验证（EXECUTED）
+
+- 真实绿色语料 `D:/mh-w6-r41/windows/artifacts/gate-corpus`（1973 windows + 104 webdav）：exit 0；两套件 `phaseLedger=4/4 ordered=1`、`phaseClock=4/4 ordered=1 finishedAfterRunInfo=1`；`MediaHub.Tests total=1973 baseline=1973`、`MediaHub.WebDav.Tests total=104 baseline=104`、`combined tests=2077`；仅既有虚拟列表 warning；日志 `D:/mh-verify/r55/gate-real-r55.log`（sha256 `6d43a2d1458abbf61aa8c0f5137d23a97bbd8e04b6443153949c270be0b2b676`）。
+- 真实失败 TRX `D:/mh-verify/r53/real-trx`（total=767，failed=6）+ baseline `D:/mh-verify/r43/cases/fail-with-runinfo/baseline.json`：exit 1；`phaseClock=4/4 ordered=1 finishedAfterRunInfo=1`、`runInfoChronology=6/6`、`runInfoRowClock=6/6`；唯一 throw 为末尾 `MediaHub.Tests: 6 test(s) failed`，新闸门未误杀真实失败日志；日志 `D:/mh-verify/r55/gate-real-failing-r55.log`（sha256 `eabcc06c74630c8206682ff331f6c0aed45d1ba1e5e7ba840ccdddd5eeacfe38`）。
+- 旧/新负向矩阵（old=第 33 层 `D:/mh-verify/r55/gate-prev.ps1`，new=第 34 层当前文件）：7 例结果 `D:/mh-verify/r55/results-all.json`；`oldAllZero=true`、`cleanOk=true`、`redOk=true`。clean-real、clean-two-errors、clean-green、fail-with-runinfo 四例均 OLD=0/NEW=0（new `phaseClock=4/4 ordered=1 finishedAfterRunInfo=1`）；bad-phase-order OLD=0/NEW=1（phase `4/4 ordered=0`、problems `backwards=1`）；bad-finished-before-runinfo 与 bad-runinfo-clock-after-finished 均 OLD=0/NEW=1（phase `4/4 ordered=1`、`finishedAfterRunInfo=0`、problems `finished=1`）。
+- 三个 bad 夹具从 `D:/mh-verify/r54/cases/clean-two-errors` 构造，每处替换恰好 1 次：`bad-phase-order` 把 `[xUnit.net 00:00:00.29]   Discovered:` 改为 `.03`；`bad-finished-before-runinfo` 把 `[xUnit.net 00:00:07.88]   Finished:` 改为 `.00:01.00`；`bad-runinfo-clock-after-finished` 把最后 RunInfo `[xUnit.net 00:00:04.44]` 改为 `9.99`。
+- 矩阵首版失败与修复：fail-with-runinfo 误用不存在的 r54 baseline，改用 r43 的 baseline；PowerShell 错误文本换行导致 `goes backwards after ` 尾部空格匹配失败，runner 改用 `\s+` 匹配后通过。
+
+### 提交与 exact-head CI
+
+- 代码提交：`1984beb76d4c382783af6b85ec805fa46623af0d`（`ci(windows): the phase ledger must read its own clocks (W6-113ba)`），分支 `feature/windows-w6-113ba-phase-clock`，1 file +81/−0；非 force push 成功。
+- 代码 head windows-ci `44606617816`（push）`success`、`44606767243`（pull_request）`success`；同 head Android CI `44606767401` `success`。
+- Draft PR #168（base main，stacked on #164，G7 `DO_NOT_MERGE`）。
+
+### 锁与边界
+
+- 本轮 run-id `w6-113-round15-20261119`，8 把锁（3 remote-ref + 5 worktree，含 worktree:D:/mh-w6-r41）；收尾 `release-plan`，status count=0。
+- Windows GUI `GUI_UNVERIFIED`、真机与两机 `NOT_RUN`；W6-P1-E2E 仍 `BLOCKED`（维护者 ≥1200 s 空闲窗口 + 真机）；PR #39 正文归档改写 `NOT_RUN`；Draft，`G7 = DO_NOT_MERGE`。
+## Round 55（W6-113bb，2026-11-19）：phase 时钟必须落在运行窗口内
+
+### 动机
+
+第 34 层的 phaseClock 只读四个 `StdOut` phase 行之间的相对顺序，以及 `Finished` 与最后一条 RunInfo 的关系；`TestRun/Times` 的绝对运行窗口没有参与判定。真实绿色 `windows/artifacts/gate-corpus` 的 windows 套件 duration 为 `8.6177s`、Finished 为 `7.88`；WebDav duration `5.3812s`、Finished `4.69`；真实失败 TRX duration `7.8839s`、Finished `7.33`。把 `Finished` 改成 `00:00:09.99` 时旧层仍全绿，但它已经跑出自己声明的运行窗口。
+
+### 变更
+
+- `windows/tools/check-test-suite-baseline.ps1`：2,613 → 2,637 行，154,515 → 156,156 B，`+29 / -5`，sha256 `e48317d9d00dcc1daa72537845b9e67939d4d524f0a492f3ea3f28dba0d602d9`（父层 `e960021ab6dd3ec410457ad0ace976a301b0a4e883ee914ae455cac250634d01`）。
+- 新增 `$summaryPhaseWithinRun` / `$summaryPhaseRunDuration`；`[DateTimeOffset]::Parse` 读 `Times.start` / `Times.finish`，逐个 phase 比较；越界时记 `runs past the run window`、`withinRun=0`。
+- 台阶行：`phaseClock=<found>/4 ordered=<0|1> finishedAfterRunInfo=<0|1> withinRun=<0|1>`；throw 消息同带 `withinRun`，expected 增加 `every phase clock at or before Times.finish - Times.start`。
+- 双 shell PARSE-OK（pwsh 7.6.10、Windows PowerShell 5.1.26100.10003）；纯 ASCII、无 BOM/CRLF；`git diff --check` exit 0。
+
+### 验证（EXECUTED）
+
+- 真实绿色 gate-corpus：exit 0；两个套件均 `phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 withinRun=1`；`combined tests=2077`；日志 `D:/mh-verify/r56/gate-real-r56.log`。
+- 真实失败 TRX（total=767，failed=6）：exit 1；`phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 withinRun=1`、`runInfoChronology=6/6`；唯一 throw `MediaHub.Tests: 6 test(s) failed`；日志 `D:/mh-verify/r56/gate-real-failing-r56.log`。
+- 负向矩阵：clean-real / clean-two-errors / clean-green / fail-with-runinfo 旧新均 exit 0 且 `withinRun=1`；`bad-finished-beyond-window` 旧 exit 0、新 exit 1、`withinRun=0`，恰好 1 条 `runs past the run window`；`oldAllZero=true`、`cleanOk=true`、`redOk=true`；结果 `D:/mh-verify/r56/results-all.json`。
+- 夹具：从 `D:/mh-verify/r54/cases/clean-two-errors` 复制到 `D:/mh-verify/r56/cases/bad-finished-beyond-window`，把 `[xUnit.net 00:00:07.88]   Finished:` 恰好替换 1 次为 `00:00:09.99`，文件仍 2,698,040 B。
+
+### 提交与 exact-head CI
+
+- 代码提交 `497562a7a2b7bdfcb784ebedc504d4012e49615c`（`ci(windows): a phase clock must fit inside the run window (W6-113bb)`）；Draft PR #172，base main，stacked on #168，head `497562a7`，G7 DO_NOT_MERGE。
+- 代码 head CI：windows-ci `44622315539`（push）`success`、`44622330127`（pull_request）`success`；Android CI `44622330132` `success`。
+
+### 锁与边界
+
+- CLAIM run-id `w6-113-round16-20261119`，owner lead，8 把锁（3 remote-ref + 5 worktree，含 D:/mh-w6-r41）；收尾 `release-plan` 后 status count=0。
+- W6-P1-E2E 仍 BLOCKED（需维护者 ≥1200s 空闲窗口 + 真机）；PR #39 归档 NOT_RUN；WinUI GUI 与两机均 NOT_RUN；G7=DO_NOT_MERGE。
+## Round 56（W6-113bc，2026-11-19）：失败日志的时钟与时间戳必须描述同一次运行
+
+### 动机
+
+第 35 层的 phaseClock/withinRun 只保证 phase 行的相对时钟落在 `Times` 窗口内；RunInfo 一侧仍只看单项行窗、canonical 形状和列表顺序。真实 xUnit 写入器在失败测试结束后立刻写 RunInfo，所以 `timestamp - Times.start - Text clock` 在一次运行内应为常量：真实失败 TRX 的 6 项为 `0.4897 / 0.4793 / 0.4789 / 0.4840 / 0.4830 / 0.4796` 秒（最大差 10.8 ms），`clean-two-errors` 的 2 项为 `-0.0008 / 0.0020` 秒。只把第二项 timestamp 后移 250 ms，旧层仍全绿。
+
+### 变更
+
+- `windows/tools/check-test-suite-baseline.ps1`：2,637 → 2,702 行，156,156 → 160,608 B，`+65 / -0`，sha256 `90bdf991f8c4caf5c501ece6fc683aab30be604e80316fc5244d0233efcf1548`（父层 `e48317d9d00dcc1daa72537845b9e67939d4d524f0a492f3ea3f28dba0d602d9`）。
+- 新增 `$runInfoOffsetProblems` / `$runInfoOffsetBound`：逐项解析 canonical Text clock 与 `@timestamp`，以第一个有效项的 `timestamp - Times.start - clock` 为基准，允许 100 ms；越界记 `has offset ... against ...`；台阶行新增 `runInfoOffset=<bound>/<items>`。
+- throw 前缀 `the RunInfo clock/timestamp offset in ...`；expected 增加 `every RunInfo timestamp to sit within 100 ms of Times.start + its own xUnit Text clock`；顶部注释与 SEMANTICS 已同步。
+- 双 shell PARSE-OK（pwsh 7.6.10、Windows PowerShell 5.1.26100.10003）；纯 ASCII、无 BOM/CRLF；`git diff --check` exit 0。
+
+### 验证（EXECUTED）
+
+- 真实绿色 gate-corpus：exit 0；两个套件 `runInfoOffset=0/0`，`phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 withinRun=1`，`combined tests=2077`；日志 `D:/mh-verify/r57/gate-real-r57.log`。
+- 真实失败 TRX（total=767，failed=6）：exit 1；`runInfoOffset=6/6`、`runInfoChronology=6/6`，唯一 throw `MediaHub.Tests: 6 test(s) failed`；日志 `D:/mh-verify/r57/gate-real-failing-r57.log`。
+- 5 例矩阵：clean-real / clean-two-errors / clean-green / fail-with-runinfo 旧新均 exit 0，offset 分别为 0/0、2/2、0/0、1/1；`bad-runinfo-offset` 旧 0、新 1、`runInfoOffset=1/2`、恰好 1 条 `has offset` 问题；`cleanOk=true`、`redOk=true`、`oldAllZero=true`；结果 `D:/mh-verify/r57/results-all.json`。
+- 夹具：从 `D:/mh-verify/r54/cases/clean-two-errors` 复制到 `D:/mh-verify/r57/cases/bad-runinfo-offset`，只把第二个 RunInfo 的 timestamp `2026-11-19T13:17:42.8361570+08:00` 改为 `...43.0861570+08:00`（+250 ms），文件仍 2,698,040 B。
+
+### 提交与 exact-head CI
+
+- 代码提交 `11a11c3a2b8dc8c3c59c85abc7930fc676971409`（`ci(windows): the failure-log clock and timestamp must describe one run (W6-113bc)`）；Draft PR #176，base main，stacked on #172，G7 DO_NOT_MERGE。
+- 代码 head CI：windows-ci `44634075916`（push）`success`、`44634139804`（pull_request）`success`；Android CI `44634139760` `success`。
+
+### 锁与边界
+
+- CLAIM run-id `w6-113-round17-20261119`，owner lead，8 把锁（3 remote-ref + 5 worktree，含 D:/mh-w6-r41）；收尾 `release-plan` 后 status count=0。
+- W6-P1-E2E 仍 BLOCKED（需维护者 ≥1200s 空闲窗口 + 真机）；PR #39 归档 NOT_RUN；WinUI GUI 与两机均 NOT_RUN；G7=DO_NOT_MERGE。
+## Round 57（W6-113bd，2026-11-19）：Starting 不得晚于最早结果行
+
+### 动机
+
+第 34/35/36 层的 phaseClock 只把四个 phase 时钟互相比、与 `Times` 窗口比、与最后一条 RunInfo Text clock 比；它从不读取结果行自己的 `startTime`。因此把 `Starting` 从 `00:00:00.46` 改到 `00:00:02.00`，phase 顺序 .11/.29/2.00/7.88 仍成立、`withinRun` 仍成立、`Finished` 仍晚于最后 RunInfo 4.44，旧闸门全绿；但真实最早行从 1.819 s 相对 `Times.start` 开始，控制台却声称宿主到 2.00 s 才启动。真实语料的最早行均晚于 Starting：绿色 gate-corpus 1.133 vs 0.46、真实失败 0.931 vs 0.42、clean-two-errors 1.819 vs 0.46、fail-with-runinfo 4.442 vs 0.46、WebDav 0.849 vs 0.19。
+
+### 变更
+
+- `windows/tools/check-test-suite-baseline.ps1`：2,702 → 2,743 行，160,608 → 162,959 B，`+43 / -2`，sha256 `5f9cb1dfe544706e9b3dcd8da144a5511dedc3b45a02d8dd1973c4b62cd022d2`（父层 `90bdf991f8c4caf5c501ece6fc683aab30be604e80316fc5244d0233efcf1548`）。
+- phaseClock 块新增 `$summaryPhaseStartingClock` / `$summaryPhaseStartingClockText`；在四个 phase 时钟有序时遍历 `@($xml.TestRun.Results.UnitTestResult)`，用 `Convert-ToInstant` 求最早 `@startTime`，比较 `($earliestRowStart - $phaseRunStart) -ge $summaryPhaseStartingClock`。
+- 不成立时向 `$summaryPhaseClockProblems` 追加 `the Starting clock '...' comes after the first result row '...' started at '...'`，`$summaryFirstRowAfterStart=0`；无结果行时视为 1（空集不反证）。
+- throw 消息扩展为 `(phaseClock=N/4 ordered=... finishedAfterRunInfo=... withinRun=... firstRowAfterStart=0|1)`，expected 增加 `Starting not later than the earliest result row's start`；台阶行在现有字段末尾追加 `firstRowAfterStart=<0|1>`。
+- 顶部 phase 注释与 SEMANTICS 各补一段；双 shell PARSE-OK（pwsh 7.6.10、Windows PowerShell 5.1.26100.10003）；纯 ASCII、无 BOM/CRLF；`git diff --check` exit 0。
+
+### 验证（EXECUTED）
+
+- 真实绿色 gate-corpus：exit 0；两套件 `phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 withinRun=1 firstRowAfterStart=1`，`combined tests=2077`；日志 `D:/mh-verify/r58/gate-real-r58.log`。
+- 真实失败 TRX（total=767，failed=6）：exit 1；`firstRowAfterStart=1`，`runInfoChronology=6/6`、`runInfoOffset=6/6` 保持，唯一 throw `MediaHub.Tests: 6 test(s) failed`；日志 `D:/mh-verify/r58/gate-real-failing-r58.log`。
+- 5 例矩阵：clean-real / clean-two-errors / clean-green / fail-with-runinfo 旧新均 exit 0、`firstRowAfterStart=1`、problems=0；`bad-starting-after-first-row` 旧 0 / 新 1、`firstRowAfterStart=0`、恰好 1 条 `comes after the first result row` 问题；`oldAllZero=true`、`cleanOk=true`、`redOk=true`；结果 `D:/mh-verify/r58/results-all.json`。
+- 夹具：从 `D:/mh-verify/r54/cases/clean-two-errors` 复制到 `D:/mh-verify/r58/cases/bad-starting-after-first-row`，只把 `[xUnit.net 00:00:00.46]   Starting:    MediaHub.Tests` 改为 `00:00:02.00`（恰好 1 次，文件仍 2,698,040 B）。
+
+### 提交与 exact-head CI
+
+- 代码提交 `5ad8ff57128f3f885eb53d8a14c9855f603ef319`（`ci(windows): the host cannot start after the first row (W6-113bd)`）；Draft PR #179，base main，stacked on #176，G7 DO_NOT_MERGE。
+- 代码 head CI：windows-ci `44646121700`（push）`success`、`44646185495`（pull_request）`success`；Android CI `44646185437` `success`。
+
+### 锁与边界
+
+- CLAIM run-id `w6-113-round18-20261119`，owner lead，8 把锁（3 remote-ref + 5 worktree，含 D:/mh-w6-r41）；收尾 `release-plan` 后 status count=0。
+- W6-P1-E2E 仍 BLOCKED（需维护者 ≥1200s 空闲窗口 + 真机）；PR #39 归档 NOT_RUN；WinUI GUI 与两机均 NOT_RUN；G7=DO_NOT_MERGE。
+
+## Round 58（W6-113be，2026-11-19）：运行窗口必须说明时区
+
+### 动机
+
+第 38 层的 trigger 来自一个真实的确定性漏洞：`Times/@creation` 与 `Times/@queuing` 已被强制携带显式 UTC offset，但 `Times/@start` 与 `Times/@finish` 只经 `Convert-ToInstant` 的 `[DateTimeOffset]::Parse` 读取。无 offset 的字符串会被按**宿主本地时区**解释，同一个 TRX 在不同时区的机器上因此界定出不同的 run 窗口，而计数、结果行时序和 phase 判定可能全部不变。把 finish 的 `+08:00` 去掉后，本机（+08）上旧闸门 exit 0 —— 这正是漏洞：换一台 UTC 机器，同一份文件就会指向另一段时间。
+
+### 变更
+
+- `windows/tools/check-test-suite-baseline.ps1`：2,743 → 2,770 行，162,959 → 164,762 B，`+32 / -5`，sha256 `d83cc5470825048914f93b1a1adefcc77055dfdfcc12017129efca102934f739`（父层 `5f9cb1dfe544706e9b3dcd8da144a5511dedc3b45a02d8dd1973c4b62cd022d2`）。
+- 在 `$declarationLost` 块为 `Times/@start` 与 `Times/@finish` 增加显式 offset 检查（`+hh:mm`/`-hh:mm`/`Z`）；缺失时追加 `Times.<name> '<raw>' carries no explicit UTC offset`。窗口 raw 为空时不报 red，沿用既有「无可用窗口只警告」语义。
+- 新增 `$declarationWindowOffsets`（0..2），只统计两个窗口字段的显式 offset；`$declarationFacts` 仍为 `/4`。throw 消息扩展为列出 `TestRun/@xmlns, Times/@creation, Times/@queuing, Times/@start or Times/@finish`；台阶行末尾追加 `windowOffsets=<n>/2`。
+- 顶部注释与 SEMANTICS 各补一段；双 shell PARSE-OK（pwsh 7.6.10、Windows PowerShell 5.1.26100.10003）；纯 ASCII、无 BOM/CRLF；`git diff --check` exit 0。
+
+### 验证（EXECUTED）
+
+- 真实绿色 gate-corpus：exit 0；两套件 `windowOffsets=2/2`，`phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 withinRun=1 firstRowAfterStart=1`，`combined tests=2077`；日志 `D:/mh-verify/r59/logs/real-green.log`。
+- 真实失败 TRX（total=767，failed=6）：exit 1；`windowOffsets=2/2`，RunInfo chronology/offset/rowClock 均 6/6，唯一 throw `MediaHub.Tests: 6 test(s) failed`；日志 `D:/mh-verify/r59/logs/real-failing.log`。
+- 5 例矩阵：clean-real / clean-two-errors / clean-green / fail-with-runinfo 旧新均 exit 0，`windowOffsets=[2,2]`、problems=0；`bad-finish-offset` **旧 0 / 新 1**，`windowOffsets=1/2`、恰好 1 条 `Times.finish ... carries no explicit UTC offset`；`oldAllZero=true`、`cleanOk=true`、`redOk=true`；结果 `D:/mh-verify/r59/results-all.json`。
+- 夹具：从 `D:/mh-verify/r54/cases/clean-two-errors` 复制到 `D:/mh-verify/r59/cases/bad-finish-offset`，只把 windows-tests.trx 的 `finish="2026-11-19T13:17:47.0119045+08:00"` 改为无 offset（恰好 1 次；2,698,040 → 2,698,034 B）。旧第 37 层在该夹具上 exit 0，证明修复前缺失 offset 完全不被发现。
+
+### 提交与 exact-head CI
+
+- 代码提交 `d959d8a4be3317bebde9d19848a1e63b22f426a2`（`ci(windows): the run window must say which zone it is in (W6-113be)`）；Draft PR #183，base main，stacked on #179，G7 DO_NOT_MERGE。
+- 代码 head CI：windows-ci `44661323482`（push）`success`、`44661419649`（pull_request）`success`；Android CI `44661419404` `success`。
+
+### 锁与边界
+
+- CLAIM run-id `w6-113-round19-20261119`，owner lead，8 把锁（3 remote-ref + 5 worktree，含 D:/mh-w6-r41）；收尾 `release-plan` 后 status count=0。
+- W6-P1-E2E 仍 BLOCKED（需维护者 ≥1200s 空闲窗口 + 真机）；PR #39 归档 NOT_RUN；WinUI GUI 与两机均 NOT_RUN；G7=DO_NOT_MERGE。
+
+## Round 59（W6-113bf，2026-11-19）：每个结果行都必须说明时区
+
+### 动机
+
+第 38 层把 `Times/@start` 与 `Times/@finish` 纳入了显式 UTC offset 检查，但每条 `UnitTestResult` 的 `startTime` 与 `endTime` 仍然只经 `Convert-ToInstant` 的 `[DateTimeOffset]::Parse` 读取。无 offset 的字符串会按**宿主本地时区**解释，同一份 TRX 的同一行在不同机器上落在不同瞬间，而计数、行序、duration 与 phase 行可能全部不变。把一行 startTime 的 `+08:00` 去掉后，本机（+08）上旧闸门 exit 0 —— 这正是漏洞：该声明在文件里已经缺失，只是宿主时区恰好替它补上了。
+
+### 变更
+
+- `windows/tools/check-test-suite-baseline.ps1`：2,770 → 2,792 行，164,762 → 166,387 B，`+26 / -4`，sha256 `1512335643e22714e41cde09b2cf6909161f20689ab1a85fd42b70b7c207be99`（父层 `d83cc5470825048914f93b1a1adefcc77055dfdfcc12017129efca102934f739`）。
+- 在结果行循环中保存 `$rstartRaw`/`$rendRaw`，新增 `$rowTimeOffsets` 与 `$rowOffsetLost`；每个非空结果行时刻若匹配 `+hh:mm`/`-hh:mm`/`Z` 则计入显式 offset，否则计入缺失。
+- 缺失时向 `$rowAttrLost` 追加 `$rowOffsetLost result row instant(s) carry no explicit UTC offset`；空/不可读时刻仍由既有 row metadata 条目处理，不重复报 red。throw 文案扩展为 “impossible or zone-less timestamp”；台阶行 `rowAttributes` 末尾追加 `rowTimeOffsets=<n>/<2n>`。
+- 顶部注释与 SEMANTICS 各补一段；双 shell PARSE-OK（pwsh 7.6.10、Windows PowerShell 5.1.26100.10003）；纯 ASCII、无 BOM/CRLF；`git diff --check` exit 0。
+
+### 验证（EXECUTED）
+
+- 真实绿色 gate-corpus：exit 0；`rowTimeOffsets=3946/3946`（MediaHub.Tests 1973 行）与 `208/208`（WebDav 104 行），`phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 withinRun=1 firstRowAfterStart=1`，`combined tests=2077`；日志 `D:/mh-verify/r60/logs/real-green.log`。
+- 真实失败 TRX（total=767，failed=6）：exit 1；`rowTimeOffsets=1534/1534`、WebDav `208/208`，RunInfo chronology/offset/rowClock 均 6/6，唯一 throw `MediaHub.Tests: 6 test(s) failed`；日志 `D:/mh-verify/r60/logs/real-failing.log`。
+- 5 例矩阵：clean-real / clean-two-errors / clean-green / fail-with-runinfo 旧新均 exit 0，`rowTimeOffsets=[3946,208]`、problems=0；`bad-row-time-offset` **旧 0 / 新 1**，恰好 1 条 `result row instant(s) carry no explicit UTC offset`；`oldAllZero=true`、`cleanOk=true`、`redOk=true`；结果 `D:/mh-verify/r60/results-all.json`。
+- 夹具：从 `D:/mh-verify/r54/cases/clean-two-errors` 复制到 `D:/mh-verify/r60/cases/bad-row-time-offset`，只把 windows-tests.trx 第一条 `startTime="2026-11-19T13:17:42.8361570+08:00"` 的 `+08:00` 去掉（恰好 1 次；2,698,040 → 2,698,034 B）。旧第 38 层在该夹具上 exit 0，证明修复前缺失 offset 完全不被发现。
+
+### 提交与 exact-head CI
+
+- 代码提交 `41a89eee986c35a4b2240f8b0c5e8aff54847769`（`ci(windows): every result row must say which zone it is in (W6-113bf)`）；Draft PR #187，base main，stacked on #183，G7 DO_NOT_MERGE。
+- 代码 head CI：windows-ci `44669931770`（push）`success`、`44669969563`（pull_request）`success`；Android CI `44669969519` `success`。
+
+### 锁与边界
+
+- CLAIM run-id `w6-113-round20-20261119`，owner lead，8 把锁（3 remote-ref + 5 worktree，含 D:/mh-w6-r41）；收尾 `release-plan` 后 status count=0。
+- W6-P1-E2E 仍 BLOCKED（需维护者 ≥1200s 空闲窗口 + 真机）；PR #39 归档 NOT_RUN；WinUI GUI 与两机均 NOT_RUN；G7=DO_NOT_MERGE。
+
+## Round 60（W6-113bg，2026-11-19）：失败日志条目必须说明时区
+
+### 动机
+
+第 38 层与第 39 层分别把 `Times/@start`/`@finish` 与每条 `UnitTestResult` 的 `startTime`/`endTime` 纳入显式 UTC offset 检查，但 `ResultSummary/RunInfos/RunInfo/@timestamp` 仍然只经 `Convert-ToInstant` 的 `[DateTimeOffset]::Parse` 读取。无 offset 的字符串按**宿主本地时区**解释，同一份失败日志在不同机器上把条目摆到相差数小时的瞬间，而条目数量、顺序、行窗口与 clock/timestamp offset 全部不变。把第二条 RunInfo 的 `+08:00` 去掉后，本机（+08）上旧闸门 exit 0 —— 该声明在文件里已经缺失，只是宿主时区恰好替它补上了。
+
+### 变更
+
+- `windows/tools/check-test-suite-baseline.ps1`：2,792 → 2,815 行，166,387 → 167,786 B，`+25 / -2`，sha256 `d2e1fe0d82d7d98f741e1903302c9fc5125019837dbb43626bd402d6bcf028b8`（父层 `1512335643e22714e41cde09b2cf6909161f20689ab1a85fd42b70b7c207be99`）。
+- 新增 `$runInfoTimestampOffsets` 与 `$runInfoTimestampOffsetLost`；RunInfo 循环保存 `$runInfoTimestampRaw`，匹配 `+hh:mm`/`-hh:mm`/`Z` 计入显式 offset，否则累进并向 `$runInfoProblems` 追加 `a RunInfo timestamp '<raw>' carries no explicit UTC offset`。
+- 空/不可读 timestamp 仍由既有「unreadable timestamp」条目处理，不重复报 red；台阶行 `runInfos` 末尾追加 `timestampOffsets=<n>/<items>`；头注释与 SEMANTICS 各补一段。
+- 双 shell PARSE-OK（pwsh 7.6.10、Windows PowerShell 5.1.26100.10003）；纯 ASCII（nonAscii 0）、LF、无 BOM；`git diff --check` exit 0。
+
+### 验证（EXECUTED）
+
+- 真实绿色 gate-corpus：exit 0；两套件 `runInfos=0` 且 `timestampOffsets=0/0`，`phaseClock=4/4 ordered=1 finishedAfterRunInfo=1 withinRun=1 firstRowAfterStart=1`，`combined tests=2077`；日志 `D:/mh-verify/r61/logs/real-green.log`。
+- 真实失败 TRX（total=767，failed=6，6 条 RunInfo）：exit 1；`runInfos=6 failedRows=6 matched=6` 且 `timestampOffsets=6/6`，`runInfoChronology=6/6`、`runInfoOffset=6/6`，唯一 throw `MediaHub.Tests: 6 test(s) failed`；日志 `D:/mh-verify/r61/logs/real-failing.log`。
+- 5 例矩阵：clean-real / clean-two-errors / clean-green / fail-with-runinfo 旧新均 exit 0，`timestampOffsets` 分别为 0/0、2/2、0/0、1/1（WebDav 均 0/0），problems=0；`bad-runinfo-zone` **旧 0 / 新 1**，恰好 1 条 `a RunInfo timestamp ... carries no explicit UTC offset`；`oldAllZero=true`、`cleanOk=true`、`redOk=true`；结果 `D:/mh-verify/r61/results-all.json`。
+- 夹具：从 `D:/mh-verify/r54/cases/clean-two-errors` 复制到 `D:/mh-verify/r61/cases/bad-runinfo-zone`，只把第二条 RunInfo 的 `timestamp="2026-11-19T13:17:42.8361570+08:00"` 改为无 offset（恰好 1 次；2,698,040 → 2,698,034 B）。旧第 39 层在该夹具上 exit 0，证明修复前缺失 offset 完全不被发现。
+
+### 提交与 exact-head CI
+
+- 代码提交 `74039fc02fdd26990fc63e423a0f8cef17907f55`（`ci(windows): every failure-log item must say which zone it is in (W6-113bg)`）；Draft PR #190，base main，stacked on #187，G7 DO_NOT_MERGE。
+- 代码 head CI：windows-ci `44679133745`（push）`success`、`44679166137`（pull_request）`success`；Android CI `44679166122` `success`。
+
+### 锁与边界
+
+- CLAIM run-id `w6-113-round21-20261119`，owner lead，8 把锁（3 remote-ref + 5 worktree，含 D:/mh-w6-r41）；收尾 `release-plan` 后 status count=0。
+- W6-P1-E2E 仍 BLOCKED（需维护者 ≥1200s 空闲窗口 + 真机）；PR #39 归档 NOT_RUN；WinUI GUI 与两机均 NOT_RUN；G7=DO_NOT_MERGE。
