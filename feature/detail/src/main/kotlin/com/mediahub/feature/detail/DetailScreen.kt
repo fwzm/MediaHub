@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -63,6 +64,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mediahub.core.ui.BackdropImage
+import com.mediahub.core.ui.MediaHubThumbnailTokens
 import com.mediahub.core.ui.MediaHubStatus
 import com.mediahub.core.ui.PosterImage
 import com.mediahub.core.ui.PosterLayoutPolicy
@@ -383,24 +385,13 @@ fun DetailBody(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        val meta = buildList {
-                            item.year?.let { add(it.toString()) }
-                            item.runtimeMs?.let { ms ->
-                                val minutes = ms / 60_000
-                                if (minutes > 0) add("${minutes}分钟")
-                            }
-                            item.communityRating?.let { add("★ %.1f".format(it)) }
-                            item.container?.uppercase()?.let { add(it) }
-                        }
-                        if (meta.isNotEmpty()) {
-                            Text(
-                                meta.joinToString("  ·  "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.86f),
-                                modifier = Modifier.padding(top = 8.dp),
-                                maxLines = 2,
-                            )
-                        }
+                        DetailMetaLine(
+                            year = item.year,
+                            runtimeMs = item.runtimeMs,
+                            communityRating = item.communityRating,
+                            container = item.container,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
                     }
                 }
                 if (item.genres.isNotEmpty()) {
@@ -495,7 +486,7 @@ fun DetailBody(
                 "导演：${directors.joinToString("、") { it.name }}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = DETAIL_DIRECTOR_ROW_VERTICAL_PADDING_DP.dp),
             )
         }
 
@@ -518,7 +509,7 @@ fun DetailBody(
                         PosterImage(
                             url = person.imageUrl,
                             contentDescription = person.name,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(50)),
+                            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(detailAvatarShape()),
                         )
                         Text(
                             person.name,
@@ -638,13 +629,13 @@ fun DetailBody(
 
         item.overview?.takeIf(String::isNotBlank)?.let { overview ->
             var expanded by remember { mutableStateOf(false) }
-            Column(modifier = Modifier.padding(horizontal = DETAIL_SCREEN_GUTTER_DP.dp).padding(bottom = 32.dp)) {
+            Column(modifier = Modifier.padding(horizontal = DETAIL_SCREEN_GUTTER_DP.dp).padding(bottom = 32.dp).animateContentSize()) {
                 DetailSectionHeader("剧情简介", modifier = Modifier.padding(bottom = 10.dp))
                 Text(
                     overview,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = if (expanded) Int.MAX_VALUE else 4,
+                    maxLines = detailSynopsisMaxLines(expanded),
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (!expanded && overview.length > 120) {
@@ -672,7 +663,7 @@ private fun EpisodeRow(
             url = episode.posterUrl,
             contentDescription = episode.title,
             modifier = Modifier
-                .width(120.dp)
+                .width(MediaHubThumbnailTokens.THUMB_16X9_WIDTH_DP.dp)
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(6.dp)),
         )
