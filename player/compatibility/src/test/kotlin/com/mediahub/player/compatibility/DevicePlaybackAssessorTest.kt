@@ -59,8 +59,21 @@ class DevicePlaybackAssessorTest {
     }
 
     @Test
-    fun `unknown when the media does not declare a codec`() {
-        val result = DevicePlaybackAssessor.assess(source(video = null, audio = null), device())
+    fun `resolution is not borrowed across decode combinations`() {
+        // 4096x1080 与 1920x2160 两个解码器拼不出 4096x2160。
+        val device = DeviceCapabilities(
+            videoCodecs = setOf(
+                VideoCodecCapability(VideoCodec.HEVC, maxWidth = 4096, maxHeight = 1080),
+                VideoCodecCapability(VideoCodec.HEVC, maxWidth = 1920, maxHeight = 2160),
+            ),
+            audioCodecs = setOf(AudioCodec.AAC),
+        )
+        val result = DevicePlaybackAssessor.assess(source(width = 4096, height = 2160), device)
+        assertEquals(CapabilityEvidence.UNSUPPORTED, result.video.evidence)
+    }
+
+    @Test
+    fun `unknown when the media does not declare a codec`() {        val result = DevicePlaybackAssessor.assess(source(video = null, audio = null), device())
         assertEquals(CapabilityEvidence.UNKNOWN, result.video.evidence)
         assertEquals(CapabilityEvidence.UNKNOWN, result.audio.evidence)
     }

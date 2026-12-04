@@ -15,8 +15,10 @@ import com.mediahub.feature.detail.source.SourceResolution
 import com.mediahub.feature.detail.version.shouldShowVersionPanel
 import com.mediahub.model.MediaDetail
 import com.mediahub.model.MediaItem
+import com.mediahub.model.MediaServer
 import com.mediahub.model.MediaType
 import com.mediahub.model.PageRequest
+import com.mediahub.model.ServerRefreshPolicy
 import com.mediahub.model.PlaybackLaunchSnapshot
 import com.mediahub.model.PlaybackProgress
 import com.mediahub.model.TraktResult
@@ -90,12 +92,16 @@ class DetailViewModel @Inject constructor(
     private var episodeJob: Job? = null
     private var sourceJob: Job? = null
 
+    /** 上次成功取得的源快照；用于识别会影响连接的配置变更。 */
+    private var lastLoadedServer: MediaServer? = null
+
     /** 首选音轨/字幕语言（清单 6）：null 字段 = 未设置，保持播放器既有默认策略。 */
     private val _trackLanguagePreferences = MutableStateFlow<TrackLanguagePreferences?>(null)
     val trackLanguagePreferences: StateFlow<TrackLanguagePreferences?> =
         _trackLanguagePreferences.asStateFlow()
 
     init {
+        observeServerChanges()
         load()
         viewModelScope.launch {
             userPreferencesRepository.flow.collect { prefs ->
@@ -103,6 +109,17 @@ class DetailViewModel @Inject constructor(
                     preferredAudioLanguage = prefs.preferredAudioLanguage,
                     preferredSubtitleLanguage = prefs.preferredSubtitleLanguage,
                 )
+            }
+        }
+    }
+
+    private fun observeServerChanges() {
+        viewModelScope.launch {
+            serverStore.observeServers().collect { servers ->
+                val current = servers.firstOrNull { it.id == serverId } ?: return@collect
+                if (ServerRefreshPolicy.requiresReload(lastLoadedServer, current)) {
+                    load()
+                }
             }
         }
     }
@@ -127,6 +144,7 @@ class DetailViewModel @Inject constructor(
             try {
                 val server = serverStore.getServer(serverId)
                     ?: throw ProviderException.NotFound(serverId, "媒体源")
+                lastLoadedServer = server
                 val h = registry.create(server)
                     ?: throw ProviderException.NotYetImplemented(serverId, "该媒体源类型")
                 handle = h
