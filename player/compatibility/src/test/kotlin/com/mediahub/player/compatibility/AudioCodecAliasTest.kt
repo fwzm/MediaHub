@@ -22,6 +22,10 @@ class AudioCodecAliasTest {
         assertEquals(AudioCodec.EAC3, AudioCodec.fromCodecName("EC3"))
         assertEquals(AudioCodec.EAC3, AudioCodec.fromCodecName("ec-3"))
         assertEquals(AudioCodec.EAC3, AudioCodec.fromCodecName("EAC3 Atmos"))
+        assertEquals(AudioCodec.EAC3, AudioCodec.fromCodecName("E-AC-3"))
+        assertEquals(AudioCodec.EAC3, AudioCodec.fromCodecName("E-AC3"))
+        assertEquals(AudioCodec.EAC3, AudioCodec.fromCodecName("eac-3"))
+        assertEquals(AudioCodec.EAC3, AudioCodec.fromCodecName("e-ac3"))
     }
 
     @Test

@@ -25,7 +25,7 @@ enum class VideoCodec(val aliases: List<String>, val displayName: String) {
 enum class AudioCodec(val aliases: List<String>, val displayName: String) {
     AAC(listOf("aac", "mp4a"), "AAC"),
     AC3(listOf("ac3", "ac-3"), "AC3"),
-    EAC3(listOf("eac3", "ec-3", "ec3", "ddp", "dd+"), "EAC3"),
+    EAC3(listOf("eac3", "ec-3", "ec3", "e-ac-3", "e-ac3", "eac-3", "ddp", "dd+"), "EAC3"),
     TRUEHD(listOf("truehd", "mlp"), "TrueHD"),
     DTS_HD(listOf("dts-hd ma", "dts-hd hra", "dts-hd", "dtshd", "dts_ma"), "DTS-HD"),
     DTS(listOf("dts"), "DTS"),
