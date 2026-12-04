@@ -166,9 +166,42 @@
 #   the TeamTest 2010 namespace, a creation and a queueing instant that carry an
 #   explicit UTC offset and are readable, and creation before queueing; the ladder
 #   line records runDeclarations=<facts>/4 namespace=<ns> timestamps=<n> ordered=<0|1>
-#   explicit offsets=<n> outside window=<n>. A creation or queueing instant later
-#   than the run finished is a warning, not a red: clock skew between the writer and
-#   the runner is not something this gate can decide.
+#   explicit offsets=<n> outside window=<n> windowOffsets=<n>/2. A creation or queueing
+#   instant later than the run finished is a warning, not a red: clock skew between the
+#   writer and the runner is not something this gate can decide.
+#
+#   The window itself is declared by Times/@start and Times/@finish, and neither was
+#   required to carry an explicit offset. DateTimeOffset.Parse reads a bare local time
+#   as the host's own zone, so one results file bounds a different interval on every
+#   machine while every count, row timing and phase line stays identical; the offset
+#   requirement above covered only the two stamps. Both window instants now require an
+#   explicit UTC offset, and the ladder line adds windowOffsets=<n>/2. A window instant
+#   that is absent or unreadable stays a warning: a TRX without a usable window can be
+#   reported, but not placed.
+#
+#   The result rows also carry their own start and end instants, and neither was
+#   required to carry an explicit offset. The window check above compares them with
+#   Times/@start and Times/@finish, but a bare local time in a row is read in the
+#   host's own zone too: the same row moves by hours on another machine while every
+#   count, phase line and duration stays identical. Every row's startTime and endTime
+#   now require an explicit UTC offset; the ladder line adds rowTimeOffsets=<n>/<2n>.
+
+#   The sections themselves also have an order, and nothing above read it: the six
+#   names are counted wherever they appear and TestSettings is counted on its own,
+#   so a file that moves TestSettings behind Results or lifts Results above Times
+#   keeps every count, every pairing, every row time and every phase line identical
+#   while it stops being the shape VSTest writes. The gate now walks the direct
+#   children of TestRun in document order, requires the canonical sequence Times,
+#   TestSettings, Results, TestDefinitions, TestEntries, TestLists, ResultSummary,
+#   and prints runSections=<n>/7 on the structure ladder line.
+
+#   The durations have a shape as well, and nothing above read it: a duration is
+#   parsed with [TimeSpan]::Parse, which accepts 0:0:1, 00:00:01, 1.00:00:00 and
+#   00:00:01.5 as readily as the sixteen character form the writer emits. A row
+#   whose duration was rewritten by hand therefore reads as a perfectly good
+#   number, keeps every drift warning quiet and moves nothing on any ladder line.
+#   The gate now requires every row duration to be written as hh:mm:ss.fffffff
+#   and prints durationShape=<n>/<rows> on the row ladder line.
 
 #   The rows also carry an order, and nothing above read it: TestEntries and the
 #   Results section are written from one ordered pass, so the row at position N is
@@ -205,6 +238,14 @@
 #   runInfos=<n> failedRows=<n> matched=<n> passed=<n> unmatched=<n> outside=<n>
 #   blankText=<n> wrongMachine=<n>.
 
+#   The failure log is also one ordered list, not a bag of individually valid
+#   items. Two items can be swapped, or the [xUnit.net ...] clock in one Text
+#   edited, while every item keeps its own name, machine, outcome, row window and
+#   canonical envelope; the log then no longer reads in the order the run
+#   produced it. The gate now requires both the Text clock and the item
+#   timestamp to be nondecreasing in list order; the ladder line records
+#   runInfoChronology=<in-order>/<items>.
+
 #   The summary also carries the runner's own console output: ResultSummary/Output/
 #   StdOut is what the test host printed while it discovered and ran this suite.
 #   Nothing above reads it, so a file whose output block was dropped, duplicated,
@@ -231,6 +272,41 @@
 #   suite was discovered and run. The gate now requires one line per phase
 #   naming this suite, in that order, and the ladder line records
 #   phaseLedger=<n>/4 ordered=<0|1>.
+
+#   That ledger only reads where each phase line sits, not the clock in front of
+#   it. A clock edited to a different instant, two clocks in the wrong order, or a
+#   failure log whose last [xUnit.net ...] clock runs past Finished keeps every
+#   phase line in place while the console text stops reading in the order the host
+#   reported. The gate now requires one canonical clock per phase, nondecreasing in
+#   phase order, and Finished not earlier than the last RunInfo Text clock. The
+#   absolute run window is the other record: every phase clock must also sit at or
+#   before Times.finish - Times.start, so a Finished clock past the run's own end
+#   is red. The ladder line records
+#   phaseClock=<n>/4 ordered=<0|1> finishedAfterRunInfo=<0|1> withinRun=<0|1>.
+
+#   Those clocks are compared with each other, the run window and the last
+#   failure-log clock, but not with the result rows. A Starting clock moved later
+#   than the first row's own start keeps every phase line in place, every clock
+#   nondecreasing and the run window intact while the console says the host
+#   started after a test had already begun. The gate now also requires the
+#   Starting clock to sit at or before the earliest result row's start relative
+#   to Times.start. The ladder line records firstRowAfterStart=<0|1>.
+
+#   That clock and each RunInfo clock are relative to the run's start, while every
+#   RunInfo also carries an absolute timestamp. The writer emits the item a little
+#   after the test ends, so timestamp - Times.start - Text clock is a constant for
+#   one run. A Text clock copied from another run, or a timestamp moved from
+#   another failure, keeps order, row window and canonical envelope intact while
+#   the two views stop describing the same instant. The gate now requires every
+#   such offset to sit within 100 ms of the first; the ladder line records
+#   runInfoOffset=<bound>/<items>.
+
+#   Every RunInfo also carries an absolute timestamp, and no check above reads the
+#   zone it declares: an item written without one is parsed in the host's own zone,
+#   so the same failure log places its items hours apart on two machines while the
+#   item list, its order, its row window and the clock/timestamp offset all stay
+#   unchanged. The gate now requires every RunInfo timestamp to carry an explicit
+#   UTC offset; the runInfos ladder line records timestampOffsets=<n>/<items>.
 
 # SEMANTICS
 #   total    < baseline -> red      (cases were dropped or skipped)
@@ -282,6 +358,15 @@
 #     element outside TestSettings -> red: the block counts only see containers,
 #     so a parked item or a second deployment record keeps every count and its
 #     own text intact while the report assigns the run to two owners.
+#   a RunInfo timestamp that falls outside the named row's own start/end window
+#     (1 s before start through 5 s after end) -> red: the envelope and identity
+#     checks never compare the item clock to the row it names, so a timestamp
+#     moved from another failure keeps every item and name intact.
+#   the failure log no longer reads in chronological order - two RunInfo items
+#     swapped, or the [xUnit.net ...] clock in one Text edited, while every item
+#     keeps its own name, machine, outcome, row window and canonical envelope ->
+#     red: the log is one ordered list, and both its Text clock and its item
+#     timestamp must be nondecreasing.
 #   a ResultSummary/Output/StdOut block that is missing, duplicated, blank, or
 #     whose text does not name the suite the file belongs to -> red: the console
 #     output is the host's record of what it ran, and a summary whose output block
@@ -291,6 +376,24 @@
 #     Starting / Finished) are missing, repeated, name another suite, or appear
 #     out of order -> red: the console text still names the suite somewhere, but
 #     no longer shows that this host discovered, started and finished it.
+#   a phase line whose [xUnit.net ...] clock is missing or unreadable, phase
+#     clocks that are not nondecreasing in phase order, or a Finished clock
+#     earlier than the last RunInfo Text clock -> red: the phase ledger above
+#     only reads where the lines sit, so edited clocks keep every line in place
+#     while the console text stops reading in the order the host reported.
+#   a phase clock that runs past the run's own Times window
+#     (Times.finish - Times.start) -> red: the relative console clock and the
+#     absolute run window are two records of one run, and the phase ledger above
+#     only compares the clocks with each other and with the last failure-log clock.
+#   a Starting phase clock later than the earliest result row's own start
+#     -> red: the phase ledger only compares the clocks with each other, the run
+#     window and the last failure-log clock, so the host can claim it started
+#     after a row already began while every phase line and count stays intact.
+#   a RunInfo Text clock and its item timestamp whose offset from Times.start
+#     differs by more than 100 ms from the run's first item -> red: the row-clock
+#     and chronology checks read each item on its own and only in order, so a
+#     copied clock or a borrowed timestamp keeps every name, row window and order
+#     intact while the two views stop describing the same instant.
 #   the date and time embedded in TestRun/@name disagree with Times/@creation
 #     -> red: the run's two self-descriptions name different creation instants,
 #        even while every count and every row timing stays unchanged.
@@ -351,6 +454,16 @@
 #   the schema namespace is not the TeamTest 2010 one, or Times records no creation
 #     or no queueing instant, or either instant cannot be read or carries no explicit
 #     UTC offset, or the run is queued before it is created -> red
+#   Times/@start or Times/@finish carries no explicit UTC offset -> red: the window
+#     is then read in the host's own zone, so one file bounds a different interval on
+#     every machine while every count, row timing and phase line stays unchanged; the
+#     ladder line records windowOffsets=<n>/2. An absent or unreadable window remains
+#     a warning, because a run that records no window can be reported but not placed.
+#   a UnitTestResult/@startTime or @endTime carries no explicit UTC offset -> red: the
+#     row is then read in the host's own zone, so the same row moves by hours on another
+#     machine while every count, row timing and phase line stays unchanged; the ladder
+#     line records rowTimeOffsets=<n>/<2n>. An absent or unreadable row instant remains
+#     covered by the row metadata bullet above.
 #   a failed run that does not carry exactly one ResultSummary/RunInfos container,
 #     a run without Failed/Error rows that carries more than one, or any RunInfos
 #     block outside ResultSummary -> red
@@ -368,6 +481,28 @@
 #     element outside TestSettings -> red (the block counts above only count the
 #     containers, so a parked item still leaves every count and its own Text
 #     intact while the report has two owners for the same run).
+#   a RunInfo timestamp that falls outside the named row's own start/end window
+#     (1 s before start through 5 s after end) -> red (the line can still name
+#     the right row while its clock belongs to a different execution).
+#   a RunInfo/@timestamp that carries no explicit UTC offset -> red: the item is
+#     then placed in the host's own zone, so the same failure log lands hours away
+#     on another machine while the item list, its order, its row window and the
+#     clock/timestamp offset stay identical; the runInfos ladder line records
+#     timestampOffsets=<n>/<items>.
+#
+#   the direct children of TestRun are not the canonical sequence Times,
+#     TestSettings, Results, TestDefinitions, TestEntries, TestLists,
+#     ResultSummary in that order -> red: the sections are emitted in one pass, so
+#     a moved section means the file was reassembled while every count and every
+#     pairing above stays identical; the structure ladder line records
+#     runSections=<positions that agree>/7.
+
+#   a UnitTestResult/@duration is not written as hh:mm:ss.fffffff -> red: the
+#     value is parsed with [TimeSpan]::Parse, which accepts 0:0:1, 00:00:01,
+#     1.00:00:00 and 00:00:01.5, so a duration rewritten by hand reads as a
+#     perfectly good number while every count, every drift warning and every
+#     ladder line stays identical. The row ladder line records
+#     durationShape=<rows in the canonical shape>/<rows>.
 
 #   the row at position N of Results does not name the test that position N of
 #     TestEntries declares -> red. The two sections are emitted from one ordered
@@ -737,6 +872,7 @@ foreach ($e in $baseline.suites) {
   $declarationFacts = 0
   $declarationOrdered = 0
   $declarationOffsets = 0
+  $declarationWindowOffsets = 0
   $declarationOutside = 0
   $declarationNamesOk = 0
   if ([string]::IsNullOrWhiteSpace($declarationSchema)) {
@@ -766,6 +902,18 @@ foreach ($e in $baseline.suites) {
     }
     $declarationOffsets++
   }
+  if ($xml.TestRun.Times) {
+    foreach ($stamp in @(@('start', [string]$xml.TestRun.Times.start), @('finish', [string]$xml.TestRun.Times.finish))) {
+      $stampName = [string]$stamp[0]
+      $stampRaw = [string]$stamp[1]
+      if ([string]::IsNullOrWhiteSpace($stampRaw)) { continue }
+      if ($stampRaw -notmatch '([+-][0-9]{2}:[0-9]{2}|Z)$') {
+        $declarationLost += "Times.$stampName '$stampRaw' carries no explicit UTC offset"
+        continue
+      }
+      $declarationWindowOffsets++
+    }
+  }
   if ($null -ne $declarationCreation -and $null -ne $declarationQueuing) {
     if ($declarationQueuing -lt $declarationCreation) {
       $declarationLost += "Times queues the run before it creates it (creation $declarationCreationRaw, queuing $declarationQueuingRaw)"
@@ -790,10 +938,16 @@ foreach ($e in $baseline.suites) {
   $execIdCounts = @{}
   $blankExecIds = 0
   $rowCount = 0
+  $rowTimeOffsets = 0
+  $rowOffsetLost = 0
   $timeOrdered = 0
   $badTimes = 0
   $timeReversed = 0
   $badDuration = 0
+  # How many row durations are written in the canonical sixteen character shape,
+  # and how many are readable but written some other way.
+  $durShapeOk = 0
+  $durShapeLost = 0
   $durDrift = 0
   $inWindow = 0
   $outOfWindow = 0
@@ -811,8 +965,12 @@ foreach ($e in $baseline.suites) {
   $sectionBlocks = @{}
   foreach ($sbn in @('ResultSummary', 'Times', 'TestDefinitions', 'TestEntries', 'TestLists', 'Results')) { $sectionBlocks[$sbn] = 0 }
   $counterBlocks = 0
+  # The direct children of TestRun in document order, kept so the fixed sequence
+  # the writer emits can be checked (see the section-order check below).
+  $runChildOrder = New-Object System.Collections.Generic.List[string]
   foreach ($child in @($xml.TestRun.ChildNodes)) {
     $childName = [string]$child.LocalName
+    if ($child.NodeType -eq 'Element') { $runChildOrder.Add($childName) }
     if ($sectionBlocks.ContainsKey($childName)) { $sectionBlocks[$childName] = [int]$sectionBlocks[$childName] + 1 }
     if ($childName -eq 'ResultSummary') {
       foreach ($sub in @($child.ChildNodes)) { if ([string]$sub.LocalName -eq 'Counters') { $counterBlocks++ } }
@@ -1136,6 +1294,8 @@ foreach ($e in $baseline.suites) {
   $runInfoBlank = 0
   $runInfoWrongMachine = 0
   $runInfoBadOutcome = 0
+  $runInfoTimestampOffsets = 0
+  $runInfoTimestampOffsetLost = 0
   $runInfoProblems = @()
   foreach ($res in @($xml.TestRun.Results.UnitTestResult)) {
     if ($null -eq $res) { continue }
@@ -1161,9 +1321,22 @@ foreach ($e in $baseline.suites) {
         $attrValues[$ak][$av] = $true
       }
     }
-    $rstart = Convert-ToInstant ([string]$res.startTime)
-    $rend = Convert-ToInstant ([string]$res.endTime)
-    $rms = Convert-ToMillis ([string]$res.duration)
+    $rstartRaw = [string]$res.startTime
+    $rendRaw = [string]$res.endTime
+    $rstart = Convert-ToInstant $rstartRaw
+    $rend = Convert-ToInstant $rendRaw
+    $rdurRaw = [string]$res.duration
+    $rms = Convert-ToMillis $rdurRaw
+    if ($rdurRaw -cmatch '^[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{7}$') {
+      $durShapeOk++
+    } else {
+      $durShapeLost++
+    }
+    foreach ($rowStampRaw in @($rstartRaw, $rendRaw)) {
+      if (-not [string]::IsNullOrWhiteSpace($rowStampRaw) -and $rowStampRaw -match '([+-][0-9]{2}:[0-9]{2}|Z)$') { $rowTimeOffsets++ }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($rstartRaw) -and $rstartRaw -notmatch '([+-][0-9]{2}:[0-9]{2}|Z)$') { $rowOffsetLost++ }
+    if (-not [string]::IsNullOrWhiteSpace($rendRaw) -and $rendRaw -notmatch '([+-][0-9]{2}:[0-9]{2}|Z)$') { $rowOffsetLost++ }
     if ($null -eq $rstart -or $null -eq $rend) {
       $badTimes++
     } else {
@@ -1320,12 +1493,14 @@ foreach ($e in $baseline.suites) {
       if ($rowAttrLost.Count -lt 12) { $rowAttrLost += "$ak is recorded nowhere in $($e.file)" }
     }
   }
+  if ($rowOffsetLost -gt 0) { $rowAttrLost += "$rowOffsetLost result row instant(s) carry no explicit UTC offset" }
   if ($badTimes -gt 0) { $rowAttrLost += "$badTimes row(s) carry an unreadable startTime or endTime" }
   if ($timeReversed -gt 0) { $rowAttrLost += "$timeReversed row(s) end before they start" }
   if ($badDuration -gt 0) { $rowAttrLost += "$badDuration row(s) carry an unreadable or negative duration" }
+  if ($durShapeLost -gt 0) { $rowAttrLost += "$durShapeLost row(s) carry a duration that is not written as hh:mm:ss.fffffff" }
   if ($outOfWindow -gt 0) { $rowAttrLost += "$outOfWindow row(s) fall outside the run's own Times window" }
   if ($rowAttrLost.Count -gt 0) {
-    throw "$($e.suite): the result rows contradict their own metadata while the total was $total - every count above is read from this file's rows, so rows that share an execution id, drop or mix a row attribute, or carry an impossible timestamp can keep all of them identical. broken: $($rowAttrLost -join ', '). A TRX whose rows disagree with themselves was hand-merged or patched; regenerate it from a clean test run."
+    throw "$($e.suite): the result rows contradict their own metadata while the total was $total - every count above is read from this file's rows, so rows that share an execution id, drop or mix a row attribute, or carry an impossible or zone-less timestamp or a duration written in another shape can keep all of them identical. broken: $($rowAttrLost -join ', '). A TRX whose rows disagree with themselves was hand-merged or patched; regenerate it from a clean test run."
   }
   if ($durDrift -gt 0) {
     $durWarn += "$($e.suite) ($durDrift row(s) report a duration that disagrees with their own start/end by more than a second)"
@@ -1405,6 +1580,22 @@ foreach ($e in $baseline.suites) {
     $shownGhost = @($ghostLists | Sort-Object)
     if ($shownGhost.Count -gt 12) { $shownGhost = $shownGhost[0..11] + "... ($($ghostLists.Count) total)" }
     $structureLost += "result row(s) ran in a list that TestLists does not declare (testId $($shownGhost -join ', '))"
+  }
+  # The sections also have an order, and nothing above read it: the six names are
+  # counted wherever they appear and TestSettings is counted on its own, so a file
+  # that moves TestSettings behind Results or lifts Results above Times keeps every
+  # count, every pairing, every row time and every phase line identical while it
+  # stops being the shape VSTest writes. The writer emits one fixed sequence, so
+  # walk the direct children in document order and require exactly that sequence.
+  $runSectionOrder = @('Times', 'TestSettings', 'Results', 'TestDefinitions', 'TestEntries', 'TestLists', 'ResultSummary')
+  $runSectionMatches = 0
+  for ($si = 0; $si -lt $runSectionOrder.Count; $si++) {
+    if ($si -lt $runChildOrder.Count -and $runChildOrder[$si] -eq $runSectionOrder[$si]) { $runSectionMatches++ }
+  }
+  if ($runChildOrder.Count -ne $runSectionOrder.Count -or $runSectionMatches -ne $runSectionOrder.Count) {
+    $shownOrder = 'none'
+    if ($runChildOrder.Count -gt 0) { $shownOrder = $runChildOrder -join '>' }
+    $structureLost += "TestRun declares its direct children as $shownOrder while the writer emits $($runSectionOrder -join '>')"
   }
   if ($structureLost.Count -gt 0) {
     throw "$($e.suite): the TRX sections do not agree with each other while the total was $total - the summary, the definitions, the result rows, the entry map and the declared lists all come from this file, so one that drops a section, adds or removes entries, or pairs an entry with the wrong execution id can keep every count above identical. mismatched: $($structureLost -join ', '). A TRX whose sections disagree was hand-merged or patched; regenerate it from a clean test run."
@@ -1619,7 +1810,16 @@ foreach ($e in $baseline.suites) {
     foreach ($runInfoChild in @($runInfo.ChildNodes)) {
       if ([string]$runInfoChild.LocalName -eq 'Text') { $runInfoText = [string]$runInfoChild.InnerText; break }
     }
-    $runInfoStamp = Convert-ToInstant ([string]$runInfo.timestamp)
+    $runInfoTimestampRaw = [string]$runInfo.timestamp
+    $runInfoStamp = Convert-ToInstant $runInfoTimestampRaw
+    if (-not [string]::IsNullOrWhiteSpace($runInfoTimestampRaw)) {
+      if ($runInfoTimestampRaw -match '([+-][0-9]{2}:[0-9]{2}|Z)$') {
+        $runInfoTimestampOffsets++
+      } else {
+        $runInfoTimestampOffsetLost++
+        if ($runInfoProblems.Count -lt 12) { $runInfoProblems += "a RunInfo timestamp '$runInfoTimestampRaw' carries no explicit UTC offset" }
+      }
+    }
     $runInfoMachine = [string]$runInfo.computerName
     $runInfoOutcome = [string]$runInfo.outcome
     if ([string]::IsNullOrWhiteSpace($runInfoText)) {
@@ -1764,6 +1964,143 @@ foreach ($e in $baseline.suites) {
     throw "$($e.suite): the RunInfo text envelope in $($e.file) is not the line the xUnit writer emits while the total was $total - the identity check above strips any line that resembles the envelope, so a bare name, a hand-written timestamp, a tab or a wider gap, or trailing text still names the right test while the failure log stops being the writer's own line. expected '[xUnit.net hh:mm:ss.ff]     <test name> [FAIL]' with five spaces after the bracket and one before [FAIL]. broken: $($runInfoEnvelopeProblems -join ', '). A TRX whose failure log line is not the writer's canonical envelope was hand-merged or patched; regenerate it from a clean test run."
   }
 
+  # The canonical envelope check above proves each RunInfo line names exactly one
+  # failed row, but it never reads the item's timestamp against that row's own
+  # clock. A log item moved onto another failure, or kept from another run, still
+  # names the right test and stays inside the run-wide window while its timestamp
+  # points at a different execution. The writer emits the item immediately after
+  # the test ends: allow one second before the row starts and five seconds after.
+  $failedRowSpans = @{}
+  foreach ($fr in @($xml.TestRun.Results.UnitTestResult)) {
+    $fo = [string]$fr.outcome
+    if ($fo -ne 'Failed' -and $fo -ne 'Error') { continue }
+    $fn = [string]$fr.testName
+    if ([string]::IsNullOrWhiteSpace($fn)) { continue }
+    $fs = Convert-ToInstant ([string]$fr.startTime)
+    $fe = Convert-ToInstant ([string]$fr.endTime)
+    if ($null -ne $fs -and $null -ne $fe) {
+      $failedRowSpans[$fn] = [pscustomobject]@{ Start = $fs; End = $fe }
+    }
+  }
+  $runInfoClockPattern = '\A\[xUnit\.net [0-9]{2}:[0-5][0-9]:[0-5][0-9]\.[0-9]{2}\] {5}(?<name>\S(?:.*\S)?) \[FAIL\]\z'
+  $runInfoClockProblems = @()
+  $runInfoRowClockBound = 0
+  foreach ($runInfo in @($runInfoNodes)) {
+    $runInfoRawText = ''
+    foreach ($runInfoChild in @($runInfo.ChildNodes)) {
+      if ([string]$runInfoChild.LocalName -eq 'Text') { $runInfoRawText = [string]$runInfoChild.InnerText; break }
+    }
+    $clockMatch = [regex]::Match($runInfoRawText, $runInfoClockPattern)
+    if (-not $clockMatch.Success) { continue }
+    $clockName = $clockMatch.Groups['name'].Value
+    if (-not $failedRowSpans.ContainsKey($clockName)) { continue }
+    $span = $failedRowSpans[$clockName]
+    $stamp = Convert-ToInstant ([string]$runInfo.timestamp)
+    if ($null -eq $stamp) { continue }
+    if ($stamp -ge $span.Start.AddSeconds(-1) -and $stamp -le $span.End.AddSeconds(5)) {
+      $runInfoRowClockBound++
+    } elseif ($runInfoClockProblems.Count -lt 12) {
+      $runInfoClockProblems += "a RunInfo for '$clockName' is timestamped outside that row's own run window ('$([string]$runInfo.timestamp)' vs $($span.Start.ToString('o'))..$($span.End.ToString('o')))"
+    }
+  }
+  if ($runInfoClockProblems.Count -gt 0) {
+    throw "$($e.suite): the RunInfo row clock in $($e.file) does not belong to the row it names while the total was $total - the envelope check above proves only that the line spells one row name, so an item whose timestamp was moved from another failure or another run keeps every item, name, machine and outcome identical while the failure log points at the wrong execution. expected the item timestamp within 1 s before the named row's start and 5 s after its end. broken: $($runInfoClockProblems -join ', '). A TRX whose failure-log timestamp disagrees with its own result row was hand-merged or patched; regenerate it from a clean test run."
+  }
+
+  # The row-clock check above reads each item on its own; it never asks whether
+  # the failure log still reads forward. Two items can be swapped, or one line's
+  # displayed clock edited, while every item keeps its own name, machine, outcome,
+  # row window and canonical envelope. The xUnit Text clock and the item timestamp
+  # are two views of the same event, so both must be nondecreasing in list order.
+  $runInfoChronologyPattern = '\A\[xUnit\.net (?<clock>[0-9]{2}:[0-5][0-9]:[0-5][0-9]\.[0-9]{2})\] {5}\S(?:.*\S)? \[FAIL\]\z'
+  $runInfoChronologyProblems = @()
+  $runInfoChronologyBound = 0
+  $previousRunInfoClock = $null
+  $previousRunInfoStamp = $null
+  $previousRunInfoClockText = ''
+  $previousRunInfoStampText = ''
+  foreach ($runInfo in @($runInfoNodes)) {
+    $runInfoRawText = ''
+    foreach ($runInfoChild in @($runInfo.ChildNodes)) {
+      if ([string]$runInfoChild.LocalName -eq 'Text') { $runInfoRawText = [string]$runInfoChild.InnerText; break }
+    }
+    $chronologyMatch = [regex]::Match($runInfoRawText, $runInfoChronologyPattern)
+    if (-not $chronologyMatch.Success) { continue }
+    $clockText = $chronologyMatch.Groups['clock'].Value
+    $clock = [TimeSpan]::Zero
+    if (-not [TimeSpan]::TryParseExact($clockText, 'hh\:mm\:ss\.ff', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.TimeSpanStyles]::None, [ref]$clock)) { continue }
+    $stamp = Convert-ToInstant ([string]$runInfo.timestamp)
+    if ($null -eq $stamp) { continue }
+    $chronologyProblem = ''
+    if ($null -ne $previousRunInfoClock -and $clock -lt $previousRunInfoClock) {
+      $chronologyProblem = "a RunInfo Text clock '$clockText' goes backwards after '$previousRunInfoClockText'"
+    } elseif ($null -ne $previousRunInfoStamp -and $stamp -lt $previousRunInfoStamp) {
+      $chronologyProblem = "a RunInfo timestamp '$([string]$runInfo.timestamp)' goes backwards after '$previousRunInfoStampText'"
+    }
+    if ($chronologyProblem -eq '') {
+      $runInfoChronologyBound++
+    } elseif ($runInfoChronologyProblems.Count -lt 12) {
+      $runInfoChronologyProblems += $chronologyProblem
+    }
+    $previousRunInfoClock = $clock
+    $previousRunInfoStamp = $stamp
+    $previousRunInfoClockText = $clockText
+    $previousRunInfoStampText = [string]$runInfo.timestamp
+  }
+  if ($runInfoChronologyProblems.Count -gt 0) {
+    throw "$($e.suite): the RunInfo chronology in $($e.file) does not read forward while the total was $total (runInfoChronology=$($runInfoChronologyBound)/$(@($runInfoNodes).Count)) - the row-clock check above reads every item on its own, so two swapped items or an edited Text clock keep every name, machine, outcome, row window and canonical envelope identical while the failure log stops reading in the order the run produced it. expected both the xUnit Text clock and the item timestamp to be nondecreasing in list order. broken: $($runInfoChronologyProblems -join ', '). A TRX whose failure log is out of order was hand-merged or patched; regenerate it from a clean test run."
+  }
+
+  # The chronology check above reads two views of the same event only as order.
+  # The same two views also encode the same instant: the xUnit Text clock starts
+  # at Times.start, while each item timestamp is an absolute instant. The writer
+  # emits the item a little after the test ends, so timestamp - Times.start - clock
+  # is a constant for one run. A Text clock copied from another run, or a timestamp
+  # moved from another failure, keeps order, row window and canonical envelope
+  # intact while the two views stop describing the same instant.
+  $runInfoOffsetProblems = @()
+  $runInfoOffsetBound = 0
+  $runInfoOffsetFirst = $null
+  $runInfoOffsetFirstText = ''
+  $runInfoOffsetStart = $null
+  try {
+    $runInfoOffsetStart = [DateTimeOffset]::Parse([string]$xml.TestRun.Times.start, [System.Globalization.CultureInfo]::InvariantCulture)
+  } catch {
+    if ($runInfoOffsetProblems.Count -lt 12) {
+      $runInfoOffsetProblems += 'the run Times.start is not readable, so the RunInfo clock/timestamp offset cannot be placed'
+    }
+  }
+  if ($null -ne $runInfoOffsetStart) {
+    foreach ($runInfo in @($runInfoNodes)) {
+      $runInfoRawText = ''
+      foreach ($runInfoChild in @($runInfo.ChildNodes)) {
+        if ([string]$runInfoChild.LocalName -eq 'Text') { $runInfoRawText = [string]$runInfoChild.InnerText; break }
+      }
+      $offsetMatch = [regex]::Match($runInfoRawText, $runInfoChronologyPattern)
+      if (-not $offsetMatch.Success) { continue }
+      $offsetClockText = $offsetMatch.Groups['clock'].Value
+      $offsetClock = [TimeSpan]::Zero
+      if (-not [TimeSpan]::TryParseExact($offsetClockText, 'hh\:mm\:ss\.ff', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.TimeSpanStyles]::None, [ref]$offsetClock)) { continue }
+      $offsetStamp = Convert-ToInstant ([string]$runInfo.timestamp)
+      if ($null -eq $offsetStamp) { continue }
+      $runInfoOffsetValue = ($offsetStamp - $runInfoOffsetStart) - $offsetClock
+      if ($null -eq $runInfoOffsetFirst) {
+        $runInfoOffsetFirst = $runInfoOffsetValue
+        $runInfoOffsetFirstText = "$offsetClockText @ $([string]$runInfo.timestamp)"
+        $runInfoOffsetBound++
+      } elseif ([math]::Abs(($runInfoOffsetValue - $runInfoOffsetFirst).TotalMilliseconds) -gt 100) {
+        if ($runInfoOffsetProblems.Count -lt 12) {
+          $runInfoOffsetProblems += "a RunInfo '$offsetClockText @ $([string]$runInfo.timestamp)' has offset '$([string]$runInfoOffsetValue)' against '$runInfoOffsetFirstText' '$([string]$runInfoOffsetFirst)'"
+        }
+      } else {
+        $runInfoOffsetBound++
+      }
+    }
+  }
+  if ($runInfoOffsetProblems.Count -gt 0) {
+    throw "$($e.suite): the RunInfo clock/timestamp offset in $($e.file) is not one run while the total was $total (runInfoOffset=$runInfoOffsetBound/$(@($runInfoNodes).Count)) - the row-clock and chronology checks read every item on its own and only in order, so a Text clock copied from another run or a timestamp moved from another failure keeps every name, row window and order intact while the two views stop describing the same instant. expected every RunInfo timestamp to sit within 100 ms of Times.start + its own xUnit Text clock. broken: $($runInfoOffsetProblems -join ', '). A TRX whose failure-log clock and timestamp were copied from different runs was hand-merged or patched; regenerate it from a clean test run."
+  }
+
   # ResultSummary/RunInfos is one container, not a bag of items. The layer above
   # counts the items wherever they sit, so two wrappers around one item, an empty
   # second wrapper, or a wrapper parked under Deployment all keep the item list
@@ -1890,6 +2227,119 @@ foreach ($e in $baseline.suites) {
       $summaryPhaseProblems += 'the four phase lines are not in the order Discovering, Discovered, Starting, Finished'
     }
   }
+
+  # The phase ledger above reads where each line sits, not the clock in front of
+  # it. An edited clock, two clocks in the wrong order, or a last failure-log
+  # clock that runs past Finished keeps every phase line, RunInfo and count in
+  # place while the console text no longer reads in the order the host reported.
+  # The canonical [xUnit.net hh:mm:ss.ff] clock is parsed per phase, must be
+  # nondecreasing in phase order, and Finished must not precede the last RunInfo
+  # Text clock. The two ledgers already exist; this layer ties them together.
+  $summaryPhaseClockProblems = @()
+  $summaryPhaseClockFound = 0
+  $summaryPhaseClockOrdered = 0
+  $summaryFinishedAfterRunInfo = 0
+  $summaryFirstRowAfterStart = 1
+  $summaryPhaseWithinRun = 1
+  $summaryPhaseRunDuration = $null
+  $summaryPhaseStartingClock = $null
+  $summaryPhaseStartingClockText = ''
+  $summaryPhaseFinishedClock = $null
+  $summaryPhaseFinishedClockText = ''
+  if ($summaryPhaseProblems.Count -eq 0) {
+    try {
+      $phaseRunStart = [DateTimeOffset]::Parse([string]$xml.TestRun.Times.start, [System.Globalization.CultureInfo]::InvariantCulture)
+      $phaseRunFinish = [DateTimeOffset]::Parse([string]$xml.TestRun.Times.finish, [System.Globalization.CultureInfo]::InvariantCulture)
+      $summaryPhaseRunDuration = $phaseRunFinish - $phaseRunStart
+    } catch {
+      $summaryPhaseWithinRun = 0
+      if ($summaryPhaseClockProblems.Count -lt 12) {
+        $summaryPhaseClockProblems += 'the run Times.start/finish is not readable, so the phase clocks cannot be placed inside the run window'
+      }
+    }
+    $previousPhaseClock = $null
+    $previousPhaseClockText = ''
+    $phaseClockOrdered = 1
+    foreach ($phaseName in $summaryPhaseNames) {
+      $phaseClockPattern = '(?m)^\[xUnit\.net (?<clock>[0-9]{2}:[0-5][0-9]:[0-5][0-9]\.[0-9]{2})\][ \t]+' + [regex]::Escape($phaseName) + ':[ \t]*' + [regex]::Escape([string]$e.suite) + '[ \t]*\r?$'
+      $phaseClockMatches = [regex]::Matches($summaryStdOutText, $phaseClockPattern)
+      if ($phaseClockMatches.Count -ne 1) {
+        if ($summaryPhaseClockProblems.Count -lt 12) {
+          $summaryPhaseClockProblems += "the '$phaseName' phase line carries $($phaseClockMatches.Count) canonical xUnit clock(s)"
+        }
+        continue
+      }
+      $phaseClockText = [string]$phaseClockMatches[0].Groups['clock'].Value
+      $phaseClock = [TimeSpan]::Zero
+      if (-not [TimeSpan]::TryParseExact($phaseClockText, 'hh\:mm\:ss\.ff', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.TimeSpanStyles]::None, [ref]$phaseClock)) {
+        if ($summaryPhaseClockProblems.Count -lt 12) {
+          $summaryPhaseClockProblems += "the '$phaseName' clock '$phaseClockText' is not readable"
+        }
+        continue
+      }
+      $summaryPhaseClockFound++
+      if ($null -ne $summaryPhaseRunDuration -and $phaseClock -gt $summaryPhaseRunDuration) {
+        if ($summaryPhaseClockProblems.Count -lt 12) {
+          $summaryPhaseClockProblems += "the '$phaseName' clock '$phaseClockText' runs past the run window '$([string]$summaryPhaseRunDuration)'"
+        }
+        $summaryPhaseWithinRun = 0
+      }
+      if ($null -ne $previousPhaseClock -and $phaseClock -lt $previousPhaseClock) {
+        if ($summaryPhaseClockProblems.Count -lt 12) {
+          $summaryPhaseClockProblems += "the '$phaseName' clock '$phaseClockText' goes backwards after '$previousPhaseClockText'"
+        }
+        $phaseClockOrdered = 0
+      }
+      if ($phaseName -eq 'Starting') {
+        $summaryPhaseStartingClock = $phaseClock
+        $summaryPhaseStartingClockText = $phaseClockText
+      }
+      if ($phaseName -eq 'Finished') {
+        $summaryPhaseFinishedClock = $phaseClock
+        $summaryPhaseFinishedClockText = $phaseClockText
+      }
+      $previousPhaseClock = $phaseClock
+      $previousPhaseClockText = $phaseClockText
+    }
+    if ($summaryPhaseClockFound -eq $summaryPhaseNames.Count -and $phaseClockOrdered -eq 1) {
+      $summaryPhaseClockOrdered = 1
+    }
+    if ($summaryPhaseClockOrdered -eq 1 -and $null -ne $summaryPhaseFinishedClock) {
+      if ($null -eq $previousRunInfoClock) {
+        $summaryFinishedAfterRunInfo = 1
+      } elseif ($summaryPhaseFinishedClock -ge $previousRunInfoClock) {
+        $summaryFinishedAfterRunInfo = 1
+      } elseif ($summaryPhaseClockProblems.Count -lt 12) {
+        $summaryPhaseClockProblems += "the Finished clock '$summaryPhaseFinishedClockText' precedes the last failure-log clock '$previousRunInfoClockText'"
+      }
+    }
+    if ($summaryPhaseClockOrdered -eq 1 -and $null -ne $summaryPhaseStartingClock -and $null -ne $phaseRunStart) {
+      $earliestRowStart = $null
+      $earliestRowName = ''
+      foreach ($row in @($xml.TestRun.Results.UnitTestResult)) {
+        $rowStart = Convert-ToInstant([string]$row.startTime)
+        if ($null -eq $rowStart) { continue }
+        if ($null -eq $earliestRowStart -or $rowStart -lt $earliestRowStart) {
+          $earliestRowStart = $rowStart
+          $earliestRowName = [string]$row.testName
+        }
+      }
+      if ($null -ne $earliestRowStart) {
+        if (($earliestRowStart - $phaseRunStart) -ge $summaryPhaseStartingClock) {
+          $summaryFirstRowAfterStart = 1
+        } else {
+          $summaryFirstRowAfterStart = 0
+          if ($summaryPhaseClockProblems.Count -lt 12) {
+            $summaryPhaseClockProblems += "the Starting clock '$summaryPhaseStartingClockText' comes after the first result row '$earliestRowName' started at '$([string]$earliestRowStart)'"
+          }
+        }
+      }
+    }
+  }
+  if ($summaryPhaseClockProblems.Count -gt 0) {
+    throw "$($e.suite): the StdOut phase clock ledger in $($e.file) does not read forward while the total was $total (phaseClock=$($summaryPhaseClockFound)/$($summaryPhaseNames.Count) ordered=$($summaryPhaseClockOrdered) finishedAfterRunInfo=$($summaryFinishedAfterRunInfo) withinRun=$($summaryPhaseWithinRun) firstRowAfterStart=$($summaryFirstRowAfterStart)) - the phase ledger above only checks where each line sits, so an edited clock, two clocks in the wrong order, a Starting clock after the first result row, or a failure log whose last clock runs past Finished keeps every phase line in place while the console text no longer reads in the order the host reported. expected one canonical [xUnit.net hh:mm:ss.ff] clock per phase, nondecreasing in phase order, Starting not later than the earliest result row's start, Finished not earlier than the last RunInfo Text clock, and every phase clock at or before Times.finish - Times.start. broken: $($summaryPhaseClockProblems -join ', '). A TRX whose phase clocks were hand-merged or patched; regenerate it from a clean test run."
+  }
+
   if ($summaryPhaseProblems.Count -gt 0) {
     throw "$($e.suite): the ResultSummary/Output/StdOut phase ledger in $($e.file) does not describe this suite's discovery and run while the total was $total - the console text can still name the suite while the lines that say it was discovered, started and finished are missing, repeated or out of order, and no count above reads them. broken: $($summaryPhaseProblems -join ', '). A TRX whose console output no longer describes its own phases was hand-merged or patched; regenerate it from a clean test run."
   }
@@ -2093,24 +2543,28 @@ foreach ($e in $baseline.suites) {
   }
   "$($e.suite): outcomes=$($actualOutcomes.Count) baseline=outcome table $(@($e.outcomes.PSObject.Properties.Name).Count) outcomes"
   "$($e.suite): identities=$pairedIds named=$namedRows unique test ids shared by both halves"
-  "$($e.suite): rowAttributes=$rowCount unique execution ids=$($execIdCounts.Count) ordered row times=$timeOrdered rows within the run window=$inWindow uniform row fields=$uniformFields"
-  "$($e.suite): structure=$sectionCount/7 single blocks entries=$entryCount matched entries=$matchedEntries paired execution ids=$pairedExecIds paired list ids=$pairedListIds lists=$listCount"
+  "$($e.suite): rowAttributes=$rowCount unique execution ids=$($execIdCounts.Count) ordered row times=$timeOrdered rows within the run window=$inWindow uniform row fields=$uniformFields rowTimeOffsets=$rowTimeOffsets/$($rowCount*2) durationShape=$durShapeOk/$rowCount"
+  "$($e.suite): structure=$sectionCount/7 single blocks entries=$entryCount matched entries=$matchedEntries paired execution ids=$pairedExecIds paired list ids=$pairedListIds lists=$listCount runSections=$runSectionMatches/7"
   "$($e.suite): executionIds=$($execByDefId.Count) distinct declared ids=$($defExecCounts.Count) paired rows=$pairedRowExecs paired result directories=$pairedRowDirs"
   "$($e.suite): displayNames=$displayNameChecked declared prefixes=$($displayNameChecked - $displayNameLost.Count) mismatched=$($displayNameLost.Count)"
   "$($e.suite): counters=$counterCount attributes required=$($requiredCounterNames.Count) missing=$($missingCounters.Count) malformed=$($malformedCounters.Count) identity=total=executed+notExecuted"
   "$($e.suite): failureEvidence=$evidenceRows failed=$failedWithEvidence/$failedRows passed=$passedWithEvidence/$passedRows blankMessages=$blankFailureText duplicates=$duplicateEvidence"
-  "$($e.suite): runInfos=$runInfoRows failedRows=$failedRows matched=$($matchedFailedNames.Count) passed=$runInfoForPassed unmatched=$runInfoUnmatched duplicateMatches=$runInfoDuplicates outside=$runInfoOutside blankText=$runInfoBlank wrongMachine=$runInfoWrongMachine badOutcome=$runInfoBadOutcome"
+  "$($e.suite): runInfos=$runInfoRows failedRows=$failedRows matched=$($matchedFailedNames.Count) passed=$runInfoForPassed unmatched=$runInfoUnmatched duplicateMatches=$runInfoDuplicates outside=$runInfoOutside blankText=$runInfoBlank wrongMachine=$runInfoWrongMachine badOutcome=$runInfoBadOutcome timestampOffsets=$runInfoTimestampOffsets/$runInfoRows"
   "$($e.suite): runInfoBlocks=$runInfoLayoutCount strayRunInfoBlocks=$([int]$runInfoLayoutAnywhere - [int]$runInfoLayoutCount)"
   "$($e.suite): runInfoBoundary=$runInfoOwnerCount/$runInfoAnywhere deploymentBoundary=$deploymentOwnerCount/$deploymentAnywhere"
   "$($e.suite): runInfoTexts=$runInfoTextSingular/$(@($runInfoNodes).Count)"
   "$($e.suite): runInfoTextExact=$runInfoTextExact/$failedRows"
   "$($e.suite): runInfoTextCanonical=$runInfoTextCanonical/$(@($runInfoNodes).Count)"
+  "$($e.suite): runInfoRowClock=$runInfoRowClockBound/$(@($runInfoNodes).Count)"
+  "$($e.suite): runInfoChronology=$runInfoChronologyBound/$(@($runInfoNodes).Count)"
+  "$($e.suite): runInfoOffset=$runInfoOffsetBound/$(@($runInfoNodes).Count)"
   "$($e.suite): summaryOutput=$summaryOutputBlocks stdout=$summaryStdOutBlocks nonBlank=$summaryOutputNonBlank suiteNamed=$summaryOutputNamesSuite"
   "$($e.suite): phaseLedger=$summaryPhaseFound/4 ordered=$summaryPhaseOrdered"
+  "$($e.suite): phaseClock=$summaryPhaseClockFound/4 ordered=$summaryPhaseClockOrdered finishedAfterRunInfo=$summaryFinishedAfterRunInfo withinRun=$summaryPhaseWithinRun firstRowAfterStart=$summaryFirstRowAfterStart"
   "$($e.suite): runHeader=$headerFacts/3 settings=$settingsCount deployments=$deploymentCount derivedRoot=$derivedRoot nameStamp=$nameStampMatches bound rows=$boundRows header id collisions=$headerCollisions"
   "$($e.suite): assemblyDeclaration=$assemblyPairs storage/codeBase pairs=$($assemblyPairs - $assemblyPairLostCount) same file adapters=$($adapterValues.Count)"
   "$($e.suite): listVocabulary=$listKnown/$listCount canonical names=$listCanonical distinct names=$($listNames.Count - $listNameBlank - $listNameDuplicates.Count) unreferenced lists=$($unreferencedLists.Count)"
-  "$($e.suite): runDeclarations=$declarationFacts/4 namespace=$([string](@('foreign','TeamTest/2010')[$declarationNamesOk])) timestamps=$declarationStamps ordered=$declarationOrdered explicit offsets=$declarationOffsets outside window=$declarationOutside"
+  "$($e.suite): runDeclarations=$declarationFacts/4 namespace=$([string](@('foreign','TeamTest/2010')[$declarationNamesOk])) timestamps=$declarationStamps ordered=$declarationOrdered explicit offsets=$declarationOffsets outside window=$declarationOutside windowOffsets=$declarationWindowOffsets/2"
   "$($e.suite): rowOrder=$rowOrderPositions aligned=$rowOrderAligned first mismatch=$rowOrderFirstText"
   "$($e.suite): summaryOutcome=$summaryOutcome failureBuckets=$failureBucketTotal contradiction=$($summaryContradiction.Count)"
 
@@ -2296,7 +2750,7 @@ foreach ($e in $baseline.suites) {
     throw "$($e.suite): the declared lists do not name themselves consistently while the total was $total - every count above reads the rows, the counters and the ids, and nothing read a list name, so two lists that trade their names keep every one of them identical while the file tells the reader the rows ran somewhere else. mismatched: $($listVocabularyLost -join ', '). A TRX whose list names were rewritten was hand-merged or patched; regenerate it from a clean test run."
   }
   if ($declarationLost.Count -gt 0) {
-    throw "$($e.suite): the run does not declare the schema it was written in and the instants it was created in while the total was $total - every count above is read from the rows, the counters, the header, the definitions and the lists, and nothing read TestRun/@xmlns, Times/@creation or Times/@queuing, so a file written by another tool or patched to swap its two stamps keeps all of them identical. mismatched: $($declarationLost -join ', '). A TRX whose own declarations were rewritten was hand-merged or patched; regenerate it from a clean test run."
+    throw "$($e.suite): the run does not declare the schema it was written in and the instants it was created, queued and bounded by while the total was $total - every count above is read from the rows, the counters, the header, the definitions and the lists, and nothing read TestRun/@xmlns, Times/@creation, Times/@queuing, Times/@start or Times/@finish, so a file written by another tool, patched to swap its two stamps or stripped of a window offset keeps all of them identical while the window it bounds depends on the host's time zone. mismatched: $($declarationLost -join ', '). A TRX whose own declarations were rewritten was hand-merged or patched; regenerate it from a clean test run."
   }
   if ($rowOrderLost.Count -gt 0) {
     throw "$($e.suite): the rows are not in the order the file declares them while the total was $total - every count, id and pairing above is read by id, so rows that were sorted, reassembled or concatenated in another order keep all of them identical while the file stops reporting the run in the order it wrote it. mismatched: $($rowOrderLost -join ', '). A TRX whose row order was rewritten was hand-merged or patched; regenerate it from a clean test run."
