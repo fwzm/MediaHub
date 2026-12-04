@@ -115,7 +115,9 @@ object DevicePlaybackAssessor {
         if (device.videoCodecs.isEmpty()) return AxisAssessment.unknown("设备未枚举到任何视频解码器")
         val cap = device.videoCapability(codec)
             ?: return AxisAssessment.unsupported("设备无 ${codec.displayName} 解码器")
-        if (!cap.canDecode(source.width, source.height, is10Bit = false)) {
+        // 逐个解码器判断，不能拿包络再判：包络的分辨率上限与 10bit 能力来自不同解码器时
+        // 会拼出设备并不具备的组合。
+        if (!device.canDecode(codec, source.width, source.height, is10Bit = false)) {
             return AxisAssessment.unsupported("超出 ${codec.displayName} 解码上限 ${cap.maxWidth}x${cap.maxHeight}")
         }
         val mode = if (cap.hardwareAccelerated) "硬解" else "软解"

@@ -211,10 +211,22 @@ mpv 的 `sub-font-size` 使用同一常量，因此两种内核在同一视频�
 搜索（`/search/multi`）、详情（`/movie|tv/{id}`，含 credits / external_ids）、
 季集（`/tv/{id}/season/{n}`，含未入库与未播出季集）。
 
-- 配置：API Key 由调用方注入（`TmdbMetadataProvider.create(apiKey = ...)`），仓库不保存任何真实密钥；
-  `baseUrl` / `language` 可覆盖，测试用 MockWebServer 注入本地地址，不访问真实 TMDB。
+- 配置（可注入配置点）：`app/build.gradle.kts` 依次读取未跟踪的 `local.properties`、
+  `secrets.properties`，取 `tmdb.apiKey` / `mdblist.apiKey` 写入 `BuildConfig`，运行时装配为
+  `MetadataRemoteConfig`。仓库不保存任何真实密钥。两者都缺失时 `MetadataEngine.available=false`：
+  UI 隐藏刮削入口、不发起任何外部请求，应用照常启动（降级而不是崩溃）。
+  `baseUrl` / `language` 可覆盖，测试全部使用 MockWebServer / 假实现，不访问真实 TMDB。
 - ID 约定：`movie/550`、`tv/1396`；裸数字 ID 会被拒绝（TMDB 电影与剧集 ID 空间重叠）。
-- 限制：尚未接入 UI 与持久化；多源评分聚合、片头片尾标记、排序与匹配率优化在后续段交付。
+- 手动匹配：`ManualMatchService` 跨源搜索 + `MetadataMatcher` 归一化打分（标题/原名/年份/语言）；
+  只有分数 ≥ 80 才标记为可自动采用，其余需人工确认；单源失败记录在 `MatchFailure`，不影响其它源。
+- 季集展示：`SeasonCatalog` / `EpisodeCatalog` 合并"外部源声明"与"本地库"，`inLibrary=false` 即尚未入库的季集，仍会列出。
+- 多平台评分：`RatingsService` 聚合 IMDb / TMDB / 烂番茄 / Letterboxd / Trakt / Metacritic，
+  统一换算 10 分制求平均并按平台量纲展示；`MdbListRatingsSource` 需注入 API Key（`create` 时传入，仓库不保存）。
+- 片头片尾：`IntroMarkerService` 合并多来源绝对时间戳，重叠段去重并以 `contributors` 显示全部来源；
+  本地章节来源（`ChapterMarkerSource`）离线可用；缺媒体时长时绝对标记保持原值，不做百分比推算。
+- 列表排序：`TitleSorter` 按拼音 / 忽略英文冠词 / 自然数字 / 空标题置底排序，`1917` 这类年份片名不会被清空。
+- 匹配歧义：`ManualMatchService` 在前两名分差小于 10 分时标记 `ambiguous`，即使最高分达阈值也必须人工确认。
+- 限制：尚未接入 UI 与持久化。
 
 > 真机、真实 Emby/Jellyfin 服务器和旧版本数据库升级不属于上述 JVM 路径的自动保证范围；
 > 当前验证边界、尚未完成项和每个 Provider 的能力以 [TASKS.md](TASKS.md)、[ROADMAP.md](ROADMAP.md)
