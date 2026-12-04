@@ -40,17 +40,20 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +66,7 @@ import com.mediahub.core.ui.BackdropImage
 import com.mediahub.core.ui.MediaHubThumbnailTokens
 import com.mediahub.core.ui.MediaHubStatus
 import com.mediahub.core.ui.PosterImage
+import com.mediahub.core.ui.PosterLayoutPolicy
 import com.mediahub.core.ui.ThumbImage
 import com.mediahub.feature.detail.source.shouldShowSourceSelector
 import com.mediahub.feature.detail.source.sourceRows
@@ -93,6 +97,9 @@ fun DetailRoute(
     val seriesState by viewModel.seriesState.collectAsStateWithLifecycle()
     val sourceState by viewModel.sourceState.collectAsStateWithLifecycle()
     val favoriteState by viewModel.favoriteState.collectAsStateWithLifecycle()
+    // 审计 D1：顶栏随内容滚动收起，标题强调度跟着折叠比例走
+    val topBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val traktState by viewModel.traktState.collectAsStateWithLifecycle()
     val trackPreferences by viewModel.trackLanguagePreferences.collectAsStateWithLifecycle()
     var showTrackPreferences by remember { mutableStateOf(false) }
     val localProgress by viewModel.localProgress.collectAsStateWithLifecycle()
@@ -104,17 +111,19 @@ fun DetailRoute(
     }
 
     Scaffold(
+        modifier = Modifier.nestedScroll(topBarScrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
                 title = {
-                    val displayTitle = (state as? DetailUiState.Content)?.detail?.item?.title ?: title
-                    Text(
-                        displayTitle,
-                        style = MaterialTheme.typography.headlineSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    DetailTopBarTitle(
+                        text = detailTopBarTitle(
+                            contentTitle = (state as? DetailUiState.Content)?.detail?.item?.title,
+                            routeTitle = title,
+                        ),
+                        collapsedFraction = topBarScrollBehavior.state.collapsedFraction,
                     )
                 },
+                scrollBehavior = topBarScrollBehavior,
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "返回")
@@ -156,23 +165,12 @@ fun DetailRoute(
         },
     ) { padding ->
         when (val s = state) {
-            DetailUiState.Loading -> Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.Center,
-            ) { MediaHubStatus(title = "正在载入详情", loading = true) }
-
-            is DetailUiState.Error -> Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.Center,
-            ) {
-                MediaHubStatus(
-                    title = "详情暂时无法载入",
-                    message = s.message,
-                    icon = Icons.Default.Refresh,
-                    retryLabel = "重试",
-                    onRetry = viewModel::load,
-                )
-            }
+            // 视觉审计 D2/D3：加载/错误态统一走 core/ui 的 MediaHubStatus 三态组件
+            DetailUiState.Loading, is DetailUiState.Error -> DetailStatusPane(
+                state = s,
+                onRetry = viewModel::load,
+                modifier = Modifier.padding(padding),
+            )
 
             is DetailUiState.Content -> Column(
                 modifier = Modifier.fillMaxSize().padding(padding),
@@ -201,6 +199,8 @@ fun DetailRoute(
                     onOpenItem = onOpenItem,
                     sourceState = sourceState,
                     onSwitchSource = onSwitchSource,
+                    traktState = traktState,
+                    onToggleTrakt = viewModel::toggleTraktWatchlist,
                     localProgress = localProgress,
                     selectedVersionId = selectedVersionId,
                     onSelectVersion = viewModel::selectVersion,
@@ -303,6 +303,20 @@ private fun TrackLanguageChoice(
     }
 }
 
+/** 条目 142：播出日期（本地时区，yyyy-MM-dd）。 */
+private fun formatEpisodeAirDate(epochMs: Long): String {
+    val date = java.time.Instant.ofEpochMilli(epochMs)
+        .atZone(java.time.ZoneId.systemDefault())
+        .toLocalDate()
+    return java.lang.String.format(
+        java.util.Locale.ROOT,
+        "%04d-%02d-%02d",
+        date.year,
+        date.monthValue,
+        date.dayOfMonth,
+    )
+}
+
 @Composable
 fun DetailBody(
     detail: MediaDetail,
@@ -314,12 +328,15 @@ fun DetailBody(
     onOpenItem: ((MediaItem) -> Unit)? = null,
     sourceState: SourceResolutionState = SourceResolutionState.Idle,
     onSwitchSource: ((serverId: String, itemId: String, title: String) -> Unit)? = null,
+    traktState: TraktWatchlistUiState? = null,
+    onToggleTrakt: () -> Unit = {},
     /** 条目 72：本地快照续播进度（已缓存 / 本地内容没有远端进度可显示）。 */
     localProgress: PlaybackProgress? = null,
     selectedVersionId: String? = null,
     onSelectVersion: (String) -> Unit = {},
 ) {
     val item = detail.item
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
     Column(modifier = modifier.verticalScroll(rememberScrollState())) {
         Box(modifier = Modifier.fillMaxWidth()) {
             BackdropImage(
@@ -343,15 +360,23 @@ fun DetailBody(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = DETAIL_SCREEN_GUTTER_DP.dp),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     PosterImage(
                         url = item.posterUrl,
                         contentDescription = item.title,
-                        modifier = Modifier.width(MediaHubThumbnailTokens.POSTER_HERO_WIDTH_DP.dp),
+                        modifier = Modifier.width(PosterLayoutPolicy.detailPosterWidth(screenWidthDp)),
+                        aspectRatio = PosterLayoutPolicy.posterAspectRatio(screenWidthDp),
                     )
-                    Column(modifier = Modifier.weight(1f).padding(top = 24.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(top = 24.dp)
+                            // 审计 D4：标题列自带局部 scrim，避免亮 backdrop 上白字对比度不足
+                            .background(brush = detailTitleScrimBrush(), shape = RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
                         Text(
                             item.title,
                             style = MaterialTheme.typography.headlineSmall,
@@ -399,8 +424,8 @@ fun DetailBody(
             onClick = { onPlay(item) },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 20.dp)
-                .height(54.dp)
+                .padding(horizontal = DETAIL_PRIMARY_CTA_PADDING_DP.dp, vertical = DETAIL_PRIMARY_CTA_PADDING_DP.dp)
+                .height(DETAIL_PRIMARY_CTA_HEIGHT_DP.dp)
                 .testTag(DetailTestTags.PRIMARY_PLAY_ACTION),
             shape = MaterialTheme.shapes.medium,
         ) {
@@ -431,6 +456,33 @@ fun DetailBody(
             onSelectVersion = onSelectVersion,
         )
 
+        // ---- 条目 146：Trakt 追更（仅已配置且为剧集时显示） ----
+        traktState?.let { trakt ->
+            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onToggleTrakt,
+                    enabled = !trakt.isUpdating,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        when {
+                            trakt.isUpdating -> "处理中…"
+                            trakt.isTracked -> "取消追更"
+                            else -> "加入追更"
+                        },
+                    )
+                }
+                trakt.error?.let { message ->
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+        }
+
         // ---- 1F C2：跨服务器来源选择（ADR-038） ----
         SourceSelector(
             sourceState = sourceState,
@@ -451,9 +503,8 @@ fun DetailBody(
         // 演员表（只显示 ACTOR）
         val cast = item.people.filter { it.role == com.mediahub.model.Person.Role.ACTOR }
         if (cast.isNotEmpty()) {
-            Text(
+            DetailSectionHeader(
                 "演员",
-                style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
             LazyRow(
@@ -504,10 +555,9 @@ fun DetailBody(
 
         // ---- Series 季/集浏览（1B-3.1） ----
         if (item.type == MediaType.SERIES) {
-            Spacer(Modifier.height(16.dp))
-            Text(
+            Spacer(Modifier.height(DETAIL_SECTION_SPACING_DP.dp))
+            DetailSectionHeader(
                 "季",
-                style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
             if (seriesState.libraryUnavailable) {
@@ -539,7 +589,7 @@ fun DetailBody(
             } else {
                 LazyRow(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(DETAIL_SEASON_CHIP_SPACING_DP.dp),
                 ) {
                     items(seriesState.seasons, key = { it.id }) { season ->
                         val seasonLabel = season.seasonNumber?.let { n ->
@@ -589,8 +639,8 @@ fun DetailBody(
 
         item.overview?.takeIf(String::isNotBlank)?.let { overview ->
             var expanded by remember { mutableStateOf(false) }
-            Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
-                com.mediahub.core.ui.MediaHubSectionHeader("剧情简介", modifier = Modifier.padding(bottom = 10.dp))
+            Column(modifier = Modifier.padding(horizontal = DETAIL_SCREEN_GUTTER_DP.dp).padding(bottom = 32.dp)) {
+                DetailSectionHeader("剧情简介", modifier = Modifier.padding(bottom = 10.dp))
                 Text(
                     overview,
                     style = MaterialTheme.typography.bodyMedium,
@@ -649,6 +699,14 @@ private fun EpisodeRow(
                     val minutes = ms / 60_000
                     if (minutes > 0) Text(
                         "${minutes}分钟",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                // 条目 142：剧集详情展示播出日期（来自 provider 的 premiereDate）。
+                episode.premiereDateEpochMs?.let { ms ->
+                    Text(
+                        "播出 " + formatEpisodeAirDate(ms),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

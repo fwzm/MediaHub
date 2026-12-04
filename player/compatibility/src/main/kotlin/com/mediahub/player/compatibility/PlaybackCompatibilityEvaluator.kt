@@ -58,7 +58,9 @@ object PlaybackCompatibilityEvaluator {
         }
 
         // 2. 分辨率 / 10bit / HDR 能力（视频直通的关键门槛）
-        if (!videoCap.canDecode(media.width, media.height, media.hdrType != HdrType.NONE)) {
+        //    按"单个解码器是否同时满足分辨率与位深"判断；不能用包络，否则不同解码器的
+        //    上限会被拼成一个设备并不具备的组合（4K SDR + 1080p 10bit ≠ 4K 10bit）。
+        if (!device.canDecode(videoCodec, media.width, media.height, media.hdrType != HdrType.NONE)) {
             reasons += "超出设备解码能力（${media.width}x${media.height}）"
             return DecisionResult(PlaybackDecision.TRANSCODE, reasons)
         }
