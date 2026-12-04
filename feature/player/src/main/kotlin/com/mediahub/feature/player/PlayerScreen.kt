@@ -960,7 +960,6 @@ private fun applySubtitleStyle(subtitleView: androidx.media3.ui.SubtitleView?, p
 
 private val BASE_SUBTITLE_FRACTION = SubtitleStyle.BASE_FONT_FRACTION_OF_VIDEO_HEIGHT
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun PlayerControls(
     modifier: Modifier = Modifier,
@@ -1055,34 +1054,30 @@ private fun PlayerControls(
                     modifier = Modifier.weight(1f),
                 )
             }
-            // Keep the title readable on narrow/portrait screens; actions may wrap instead
-            // of consuming all of the title's weighted row width.
-            androidx.compose.foundation.layout.FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
-            ) {
-                // 条目 101：控制层上的弹幕数量徽标，点击进入弹幕面板。
-                DanmakuCountBadge(
-                    count = danmakuCount,
-                    onClick = onShowDanmaku,
-                    modifier = Modifier.padding(top = 4.dp, end = 4.dp),
-                )
-                PlayerVisualEffectsEntry(onClick = onShowVisualEffects)
-                TextButton(onClick = onShowInfo) {
-                    Text(stringResource(R.string.player_info_entry), color = MaterialTheme.colorScheme.primary)
-                }
-                TextButton(onClick = onShowAudio) {
-                    Text(stringResource(R.string.player_audio_tracks), color = MaterialTheme.colorScheme.primary)
-                }
-                TextButton(onClick = onShowSubtitle) {
-                    Text(stringResource(R.string.player_subtitles), color = MaterialTheme.colorScheme.primary)
-                }
-                if (versionSwitchingEnabled) {
-                    TextButton(onClick = onShowVersion) {
-                        Text(stringResource(R.string.player_versions), color = MaterialTheme.colorScheme.primary)
+            // Keep the title readable on narrow/portrait screens; the four actions are
+            // icon-only buttons so they do not consume the title's weighted row width.
+            // main 的弹幕徽标与版本切换用槽位保留在原位置，避免合并时丢功能。
+            PlayerTopChromeActions(
+                onShowVisualEffects = onShowVisualEffects,
+                onShowInfo = onShowInfo,
+                onShowAudio = onShowAudio,
+                onShowSubtitle = onShowSubtitle,
+                contentBefore = {
+                    // 条目 101：控制层上的弹幕数量徽标，点击进入弹幕面板。
+                    DanmakuCountBadge(
+                        count = danmakuCount,
+                        onClick = onShowDanmaku,
+                        modifier = Modifier.padding(top = 4.dp, end = 4.dp),
+                    )
+                },
+                contentAfter = {
+                    if (versionSwitchingEnabled) {
+                        TextButton(onClick = onShowVersion) {
+                            Text(stringResource(R.string.player_versions), color = MaterialTheme.colorScheme.primary)
+                        }
                     }
-                }
-            }
+                },
+            )
             if (serverDisplayName != null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
