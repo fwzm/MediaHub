@@ -62,6 +62,8 @@ data class UserPreferences(
     val preferredSubtitleLanguage: String? = null,
     /** 画面比例记忆（条目 9）：key = serverId/itemId，下次播放同一内容时恢复。 */
     val videoAspectOverrides: Map<String, VideoAspectMode> = emptyMap(),
+    /** 播放器覆盖层是否显示播放/暂停按钮；关闭后仍可用手势/媒体键控制。 */
+    val showPlayerPlayButton: Boolean = true,
 )
 
 /**

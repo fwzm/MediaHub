@@ -14,6 +14,7 @@
     <string name="settings_auto_play_next_episode">自动连播下一集</string>
     <string name="settings_precise_resume_seek">精确续播（较慢，按精确时间恢复）</string>
     <string name="settings_show_media_info">播放器显示媒体信息浮层</string>
+    <string name="settings_show_play_button">显示播放/暂停按钮</string>
     <string name="settings_professional_info">播放专业信息（关闭为精简面板）</string>
     <string name="settings_watch_stats">观影统计</string>
     <string name="settings_watch_stats_enabled">记录观看历史（关闭后不再记录，已有记录保留）</string>

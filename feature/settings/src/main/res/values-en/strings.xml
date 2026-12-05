@@ -14,6 +14,7 @@
     <string name="settings_auto_play_next_episode">Auto-play the next episode</string>
     <string name="settings_precise_resume_seek">Precise resume (slower, exact position)</string>
     <string name="settings_show_media_info">Show media information in player</string>
+    <string name="settings_show_play_button">Show play/pause button</string>
     <string name="settings_professional_info">Professional playback info (off = compact panel)</string>
     <string name="settings_watch_stats">Watch statistics</string>
     <string name="settings_watch_stats_enabled">Record watch history (off stops recording, existing records are kept)</string>
