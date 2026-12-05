@@ -72,8 +72,18 @@ data class JellyfinItemDto(
     @SerialName("BackdropImageTags") val backdropImageTags: List<String> = emptyList(),
     @SerialName("UserData") val userData: JellyfinUserDataDto? = null,
     @SerialName("ProviderIds") val providerIds: Map<String, String>? = null,
-    /** 多版本：详情端点需显式 Fields=MediaSources 才返回。 */
+    /** 详情端点返回的版本（MediaSources）与轨道；列表端点通常为空，需显式 Fields 才返回。 */
     @SerialName("MediaSources") val mediaSources: List<JellyfinMediaSourceInfoDto> = emptyList(),
     @SerialName("People") val people: List<JellyfinPersonDto> = emptyList(),
     @SerialName("Studios") val studios: List<JellyfinStudioDto> = emptyList(),
+    @SerialName("MediaStreams") val mediaStreams: List<JellyfinMediaStreamDto> = emptyList(),
+    @SerialName("Chapters") val chapters: List<JellyfinChapterInfoDto> = emptyList(),
+)
+
+/** 章节信息（详情页章节跳转）。 */
+@Serializable
+data class JellyfinChapterInfoDto(
+    @SerialName("StartPositionTicks") val startPositionTicks: Long? = null,
+    @SerialName("Name") val name: String? = null,
+    @SerialName("ChapterIndex") val chapterIndex: Int? = null,
 )
