@@ -34,6 +34,7 @@ import com.mediahub.player.engine.PlaybackUiState
 import com.mediahub.player.engine.SeekMode
 import com.mediahub.player.engine.TrackRowMap
 import com.mediahub.player.engine.TrackSelection
+import com.mediahub.player.engine.TrackSelectionResult
 import com.mediahub.provider.api.ConnectionStatus
 import com.mediahub.provider.api.MediaDetailProvider
 import com.mediahub.provider.api.MediaLibraryProvider
@@ -331,12 +332,14 @@ class PlayerTrackPreferenceTest {
         override fun togglePlayPause() = Unit
         override fun seekTo(positionMs: Long, mode: SeekMode) = Unit
         override fun setSpeed(speed: Float) = Unit
-        override fun selectAudioTrack(selection: TrackSelection?) {
+        override fun selectAudioTrack(selection: TrackSelection?): TrackSelectionResult {
             audioSelections += selection
+            return TrackSelectionResult.APPLIED
         }
 
-        override fun selectSubtitleTrack(selection: TrackSelection?) {
+        override fun selectSubtitleTrack(selection: TrackSelection?): TrackSelectionResult {
             subtitleSelections += selection
+            return TrackSelectionResult.APPLIED
         }
 
         fun emitEvent(event: PlaybackEventMessage) {
