@@ -13,6 +13,7 @@
     <string name="settings_prefer_direct_play">Prefer Direct Play</string>
     <string name="settings_auto_play_next_episode">Auto-play the next episode</string>
     <string name="settings_precise_resume_seek">Precise resume (slower, exact position)</string>
+    <string name="settings_auto_picture_in_picture">Enter picture-in-picture when backgrounded during playback</string>
     <string name="settings_show_media_info">Show media information in player</string>
     <string name="settings_professional_info">Professional playback info (off = compact panel)</string>
     <string name="settings_watch_stats">Watch statistics</string>

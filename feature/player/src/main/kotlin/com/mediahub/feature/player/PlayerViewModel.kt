@@ -23,6 +23,7 @@ import com.mediahub.core.logging.LogTag
 import com.mediahub.core.logging.Logger
 import com.mediahub.core.ui.effects.VisualPalette
 import com.mediahub.model.MediaItem
+import com.mediahub.feature.player.pip.PictureInPicturePolicy
 import com.mediahub.model.MediaType
 import com.mediahub.model.MediaTypeGuesser
 import com.mediahub.model.DanmakuPreferences
@@ -1263,7 +1264,10 @@ class PlayerViewModel @Inject constructor(
         autoplayInFlight = true
         autoplayJob = viewModelScope.launch {
             try {
-                val outcome = if (latestPreferences.autoPlayNextEpisode && played.type == MediaType.EPISODE) {
+                // PiP 里的「连播」仍受开关与条目类型约束；但电影/末集的自动退出不能被这条规则吞掉。
+                val outcome = if (
+                    PictureInPicturePolicy.allowsAutoAdvance(latestPreferences.autoPlayNextEpisode, played.type)
+                ) {
                     advanceToNextEpisode(played)
                 } else {
                     AdvanceOutcome.NO_NEXT

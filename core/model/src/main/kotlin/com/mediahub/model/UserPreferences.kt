@@ -27,6 +27,8 @@ data class UserPreferences(
     val autoPlayNextEpisode: Boolean = true,
     /** 精确续播（条目 124）：默认从邻近关键帧快速起播，开启后按精确时间定位。 */
     val preciseResumeSeek: Boolean = false,
+    /** 播放中退到后台时自动进入画中画（条目 31，可关闭）。 */
+    val autoPictureInPicture: Boolean = true,
     val maxBitrateBps: Long? = null,
     val showPlayerInfoOverlay: Boolean = false,
     /** 播放视频时自动横屏（进入播放器锁定 SENSOR_LANDSCAPE，退出恢复原方向）。 */
